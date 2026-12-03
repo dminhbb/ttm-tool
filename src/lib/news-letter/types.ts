@@ -115,6 +115,23 @@ export interface NewsLetterArticle {
   edits: NewsLetterEdit[];
 }
 
+/** One card of the Bản tin home page (owner 2026-12-03): the newest published articles the viewer may
+ * read, each rendered in its own panel. Deliberately lighter than NewsLetterArticle — no content_html
+ * (up to 500 KB) is pulled, only the fields a card needs. */
+export interface NewsLetterCard {
+  id: number;
+  title: string;
+  /** "Tiêu đề ngắn" — the link uses its slug instead of `id` when set. */
+  slug: string | null;
+  summary: string | null;
+  categoryName: string | null;
+  authorName: string;
+  /** Newest-first ordering key (first_published_at or created_at). */
+  publishedAt: string | null;
+  headerImageId: string | null;
+  viewCount: number;
+}
+
 /** Reading page: the article and its neighbours (the contents are loaded once by the layout — NewsLetterTocPayload). */
 export interface NewsLetterPage {
   article: NewsLetterArticle | null;

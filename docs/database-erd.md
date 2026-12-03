@@ -1,10 +1,10 @@
 # TTM Monitor — ERD & từ điển dữ liệu
 
-> Sinh tự động bởi `scripts/db-schema-export.js` từ Supabase (PostgreSQL 17.6), 2026-11-26.
+> Sinh tự động bởi `scripts/db-schema-export.js` từ local (PostgreSQL 15.3), 2026-12-03.
 > Không sửa tay: cấu trúc đọc từ CSDL, phần mô tả lấy từ `scripts/db-schema-catalog.json`. File cài đặt tương ứng:
 > `db/install/ttm-monitor-schema.sql`. Tài liệu sản phẩm chương 5 dùng cùng nguồn.
 
-**81 bảng** trong schema `public`, **71 khoá ngoại**, 4 hàm, 4 trigger. Sơ đồ Mermaid hiển thị trực tiếp trên GitHub / GitLab / VS Code (Markdown Preview Mermaid). Ký hiệu: `PK` khoá chính, `FK` khoá ngoại, `UK` duy nhất; quan hệ `||--o{` = một – nhiều (FK bắt buộc), `|o--o{` = không/một – nhiều (FK cho phép NULL), `||--o|` = một – một (FK cũng là khoá chính / duy nhất của bảng con).
+**86 bảng** trong schema `public`, **75 khoá ngoại**, 4 hàm, 4 trigger. Sơ đồ Mermaid hiển thị trực tiếp trên GitHub / GitLab / VS Code (Markdown Preview Mermaid). Ký hiệu: `PK` khoá chính, `FK` khoá ngoại, `UK` duy nhất; quan hệ `||--o{` = một – nhiều (FK bắt buộc), `|o--o{` = không/một – nhiều (FK cho phép NULL), `||--o|` = một – một (FK cũng là khoá chính / duy nhất của bảng con).
 
 ## Mục lục
 
@@ -19,9 +19,11 @@
 9. [Cấu hình hệ thống](#9-cấu-hình-hệ-thống) — 5 bảng
 10. [Popup & Banner thông báo](#10-popup-banner-thông-báo) — 5 bảng
 11. [Bản tin](#11-bản-tin) — 5 bảng
-12. [SSO, API Key, token import & MCP Server](#12-sso-api-key-token-import-mcp-server) — 8 bảng
-13. [Nhật ký & thống kê sử dụng](#13-nhật-ký-thống-kê-sử-dụng) — 4 bảng
-14. [Danh sách khoá ngoại](#14-danh-sách-khoá-ngoại)
+12. [Change log (Release Notes)](#12-change-log-release-notes) — 1 bảng
+13. [SSO, API Key, token import & MCP Server](#13-sso-api-key-token-import-mcp-server) — 8 bảng
+14. [Nhật ký & thống kê sử dụng](#14-nhật-ký-thống-kê-sử-dụng) — 4 bảng
+15. [Góc Pet (game)](#15-góc-pet-game) — 4 bảng
+16. [Danh sách khoá ngoại](#16-danh-sách-khoá-ngoại)
 
 ## 1. Xác thực & phân quyền
 
@@ -156,8 +158,8 @@ Quản lý tài khoản người dùng, băm mật khẩu bcrypt. Cột `role` n
 | `failed_login_attempts` | int | không | 0 |  |  |
 | `badge_design_style` | varchar(20) | không | 'list'::character varying |  |  |
 
-- `users_badge_design_style_check`: CHECK (((badge_design_style)::text = ANY ((ARRAY['list'::character varying, 'minimal'::character varying])::text[])))
-- `users_role_check`: CHECK (((role)::text = ANY ((ARRAY['SUPERADMIN'::character varying, 'ADMIN'::character varying, 'SUPERVISOR'::character varying, 'USER'::character varying])::text[])))
+- `users_badge_design_style_check`: CHECK (((badge_design_style)::text = ANY (ARRAY[('list'::character varying)::text, ('minimal'::character varying)::text])))
+- `users_role_check`: CHECK (((role)::text = ANY (ARRAY[('SUPERADMIN'::character varying)::text, ('ADMIN'::character varying)::text, ('SUPERVISOR'::character varying)::text, ('USER'::character varying)::text])))
 - index `idx_users_unique_username`: UNIQUE btree (split_part(lower((email)::text), '@'::text, 1))
 
 ### `user_domains`
@@ -261,7 +263,7 @@ Lưu trữ yêu cầu đặt lại mật khẩu theo email. CAPTCHA xác thực 
 | `resolved_at` | timestamptz | có |  |  |  |
 | `resolved_by` | int | có |  | FK → users(id) |  |
 
-- `password_reset_requests_status_check`: CHECK (((status)::text = ANY ((ARRAY['PENDING'::character varying, 'RESOLVED'::character varying])::text[])))
+- `password_reset_requests_status_check`: CHECK (((status)::text = ANY (ARRAY[('PENDING'::character varying)::text, ('RESOLVED'::character varying)::text])))
 
 ### `permission_features`
 
@@ -274,7 +276,7 @@ Danh mục các tính năng hệ thống phục vụ ma trận phân quyền.
 | `category` | varchar(10) | không |  |  |  |
 | `display_order` | int | không | 0 |  |  |
 
-- `permission_features_category_check`: CHECK (((category)::text = ANY ((ARRAY['ADMIN'::character varying, 'VIEW_ONLY'::character varying])::text[])))
+- `permission_features_category_check`: CHECK (((category)::text = ANY (ARRAY[('ADMIN'::character varying)::text, ('VIEW_ONLY'::character varying)::text])))
 
 ### `role_feature_permissions`
 
@@ -289,7 +291,7 @@ Bảng ma trận cấu hình 4 quyền Xem/Thêm/Sửa/Xóa theo từng (tính n
 | `can_edit` | boolean | không | false |  |  |
 | `can_delete` | boolean | không | false |  |  |
 
-- `role_feature_permissions_role_check`: CHECK (((role)::text = ANY ((ARRAY['SUPERADMIN'::character varying, 'ADMIN'::character varying, 'SUPERVISOR'::character varying, 'USER'::character varying])::text[])))
+- `role_feature_permissions_role_check`: CHECK (((role)::text = ANY (ARRAY[('SUPERADMIN'::character varying)::text, ('ADMIN'::character varying)::text, ('SUPERVISOR'::character varying)::text, ('USER'::character varying)::text])))
 
 ### `user_registration_reads`
 
@@ -380,7 +382,7 @@ Danh mục Dự án. Khóa `source_project_key` duy nhất dùng để so khớp
 | `project_code` | varchar(50) | không |  | UK |  |
 | `project_type_id` | int | có |  | FK → project_types(id) |  |
 
-- `projects_project_category_check`: CHECK (((project_category)::text = ANY ((ARRAY['Dự án'::character varying, 'Team Agile'::character varying, 'Team Triển khai'::character varying])::text[])))
+- `projects_project_category_check`: CHECK (((project_category)::text = ANY (ARRAY[('Dự án'::character varying)::text, ('Team Agile'::character varying)::text, ('Team Triển khai'::character varying)::text])))
 - `projects_ttm_check`: CHECK ((ttm = ANY (ARRAY['Y'::bpchar, 'N'::bpchar])))
 - index `idx_projects_project_type`: btree (project_type_id)
 - index `idx_projects_source_key`: btree (source_project_key)
@@ -647,6 +649,9 @@ erDiagram
         text change_id
         text change_id_amt
         text pentest_status
+        int epic_extra_day
+        varchar new_epic_type
+        varchar ky_danh_gia
     }
     denied_import_epics {
         varchar epic_key PK
@@ -746,7 +751,7 @@ Bảng canonical lưu trữ toàn bộ issue mọi cấp (Epic/Story/Subtask). G
 | `target_due_date` | date | có |  |  |  |
 | `jira_created_at` | timestamptz | có |  |  |  |
 | `jira_updated_at` | timestamptz | có |  |  |  |
-| `epic_complexity_type` | varchar(50) | có |  |  | `VARCHAR(50)`Mức yêu cầu từ Jira (1, 2, 3, 4) |
+| `epic_complexity_type` | varchar(50) | có |  |  | `VARCHAR(50)`Loại Epic (mã tổ hợp request-type × level, vd CT-Lv12 / TNM-Lv34), tính từ epic_request_type + epic_request_level lúc import |
 | `source_import_batch_id` | int | có |  | FK → import_batches(id) | `TIMESTAMP WITH TIME ZONE NOT NULL`Thời điểm chốt lớp dữ liệu |
 | `aggregated_at` | timestamptz | không |  |  |  |
 | `created_at` | timestamptz | có | CURRENT_TIMESTAMP |  |  |
@@ -778,6 +783,9 @@ Bảng canonical lưu trữ toàn bộ issue mọi cấp (Epic/Story/Subtask). G
 | `change_id` | text | có |  |  | `TEXT`Dòng Epic: Change ID trên Jira (cột CSV `Change_ID`, 09/11/2026) — rule "Thiếu Change ID" (R4G Date trước 01/07/2026 cần Change_ID hoặc Change_ID_AMT) |
 | `change_id_amt` | text | có |  |  | `TEXT`Dòng Epic: Change ID trên công cụ AMT (cột CSV `Change_ID_AMT`, 09/11/2026) — bắt buộc với R4G Date từ 01/07/2026 (rule "Thiếu Change ID") |
 | `pentest_status` | text | có |  |  | `TEXT`Dòng Epic: Pentest status của Epic (cột CSV `epic_pentest_status`, 09/11/2026) — "Done" là pha PENTEST hoàn thành; trống / giá trị khác là chưa xong |
+| `epic_extra_day` | int | có |  |  | `INTEGER`Dòng Epic: "Epic extra day(s)" (cột CSV `Epic_Extra_Day`, 01/12/2026, REQ-20261130-06) — số ngày làm việc cộng thêm vào ngày kết thúc THỰC TẾ (r4g_date / e2e end) rồi mới so với Target cũ trong đánh giá pass/fail TTM-CNTT & TTM-E2E; NULL/0 = không nới thời hạn. Không dời Target hiển thị |
+| `new_epic_type` | varchar(20) | có |  |  | `VARCHAR(20)`Dòng Epic (02/12/2026, REQ-20261202-10): issue type gốc khi một Epic bị crawl đổi thành `CTNB`/`YCPT` trên Jira nhưng epic-key giữ nguyên. Cột này chỉ ĐÁNH DẤU — `issues.issue_type` vẫn là EPIC để phân loại cấp 1 / scoring không bị xáo; import cập nhật dữ liệu + thêm vào `black_listed_epics` (source=IMPORT) khi epic_key đã tồn tại. NULL = Epic type bình thường. Quay lại type Epic (hierarchy_level = epic) thì xóa giá trị này + gỡ black-list IMPORT |
+| `ky_danh_gia` | varchar(20) | có |  |  | `VARCHAR(20)`Dòng Epic (02/12/2026, REQ-20261202-11): kỳ đánh giá TTM (vd `Ky2-26`, `Ky1-27`) do admin seed trực tiếp trên DB vào cuối mỗi kỳ; import chỉ GIỮ giá trị hiện có (không tự tính/gán, không ghi đè bằng NULL). NULL = chưa xếp kỳ. Việc chốt đánh giá theo kỳ là yêu cầu riêng sau |
 
 - index `idx_issues_aggregated_at`: btree (aggregated_at)
 - index `idx_issues_batch_id`: btree (source_import_batch_id)
@@ -814,7 +822,7 @@ Bảng canonical lưu trữ toàn bộ issue mọi cấp (Epic/Story/Subtask). G
 | `created_at` | timestamptz | không | CURRENT_TIMESTAMP |  |  |
 | `updated_at` | timestamptz | không | CURRENT_TIMESTAMP |  |  |
 
-- `denied_import_epics_source_check`: CHECK (((source)::text = ANY ((ARRAY['MANUAL'::character varying, 'AUTO_RULE'::character varying, 'SEED'::character varying, 'AUTO_EXEMPT'::character varying])::text[])))
+- `denied_import_epics_source_check`: CHECK (((source)::text = ANY (ARRAY[('MANUAL'::character varying)::text, ('AUTO_RULE'::character varying)::text, ('SEED'::character varying)::text, ('AUTO_EXEMPT'::character varying)::text])))
 - index `idx_denied_import_epics_project_key`: btree (project_key)
 
 ### `import_admission_settings`
@@ -964,7 +972,7 @@ Bảng tham chiếu ngoài nhóm (chỉ vẽ khoá chính): `users`.
 
 ### `ttm_policy_configs`
 
-Tiêu chí mốc hạn TTM chuẩn (TTM-CNTT và TTM-E2E) cho 9 Loại Epic hợp lệ (CT-Lv12/CT-Lv34/TNM-Lv12/TNM-Lv34/HTM-Lv34/SP-Lv34/QT-Lv34/DV-Lv34/GPNT-Lv34). Từ 26/10/2026 mỗi dòng thuộc một bộ ngân sách (`policy_set` → `ttm_policy_sets`); duy nhất theo (bộ, loại TTM, loại Epic). Seed 18 dòng (9 tổ hợp × CNTT/E2E, bộ Mặc định) từ migration 20261202.
+Tiêu chí mốc hạn TTM chuẩn (TTM-CNTT và TTM-E2E) cho 9 Loại Epic hợp lệ (CT-Lv12/CT-Lv34/TNM-Lv12/TNM-Lv34/HTM-Lv34/SP-Lv34/QT-Lv34/DV-Lv34/GPNT-Lv34). Từ 26/10/2026 mỗi dòng thuộc một bộ ngân sách (`policy_set` → `ttm_policy_sets`); duy nhất theo (bộ, loại TTM, loại Epic). Bộ Mặc định (`DEFAULT`) seed 20 dòng: 8 dòng (CT/SP × Lv12/Lv34 × CNTT/E2E) từ 9/2026 + 12 dòng (TNM-Lv12/TNM-Lv34/HTM-Lv34/QT-Lv34/DV-Lv34/GPNT-Lv34 × CNTT/E2E) từ migration 20261202.
 
 | Cột | Kiểu | Null | Mặc định | Khoá | Ghi chú |
 |---|---|---|---|---|---|
@@ -981,7 +989,7 @@ Tiêu chí mốc hạn TTM chuẩn (TTM-CNTT và TTM-E2E) cho 9 Loại Epic hợ
 
 - UNIQUE (policy_set, ttm_type, epic_complexity_type)
 - `ttm_policy_configs_epic_complexity_type_check`: CHECK (((epic_complexity_type)::text = ANY ((ARRAY['SIMPLE'::character varying, 'COMPLEX'::character varying, 'CT-Lv12'::character varying, 'CT-Lv34'::character varying, 'TNM-Lv34'::character varying, 'HTM-Lv34'::character varying, 'SP-Lv34'::character varying, 'QT-Lv34'::character varying, 'DV-Lv34'::character varying, 'GPNT-Lv34'::character varying, 'TNM-Lv12'::character varying, 'HTM-Lv12'::character varying, 'SP-Lv12'::character varying, 'QT-Lv12'::character varying, 'DV-Lv12'::character varying, 'GPNT-Lv12'::character varying])::text[])))
-- `ttm_policy_configs_ttm_type_check`: CHECK (((ttm_type)::text = ANY ((ARRAY['TTM_CNTT'::character varying, 'TTM_E2E'::character varying])::text[])))
+- `ttm_policy_configs_ttm_type_check`: CHECK (((ttm_type)::text = ANY (ARRAY[('TTM_CNTT'::character varying)::text, ('TTM_E2E'::character varying)::text])))
 - `ttm_policy_configs_working_days_check`: CHECK (((working_days > 0) AND (working_days <= 3650)))
 
 ### `epic_status_alert_rules`
@@ -1019,7 +1027,7 @@ Mapping loại Subtask Jira sang team-role BA/DEV/TEST/PM để xác định ho�
 | `created_at` | timestamptz | có | CURRENT_TIMESTAMP |  |  |
 | `updated_at` | timestamptz | có | CURRENT_TIMESTAMP |  |  |
 
-- `issue_type_role_mapping_team_role_check`: CHECK (((team_role)::text = ANY ((ARRAY['BA'::character varying, 'DEV'::character varying, 'TEST'::character varying, 'PM'::character varying])::text[])))
+- `issue_type_role_mapping_team_role_check`: CHECK (((team_role)::text = ANY (ARRAY[('BA'::character varying)::text, ('DEV'::character varying)::text, ('TEST'::character varying)::text, ('PM'::character varying)::text])))
 - index `idx_issue_type_role_mapping_role`: btree (team_role)
 
 ### `ttm_scope_config`
@@ -1142,7 +1150,7 @@ Danh mục "Ngày làm bù": khai báo một ngày T7/CN cụ thể là ngày l�
 | `updated_by_user_id` | int | có |  | FK → users(id) |  |
 | `updated_at` | timestamptz | không | CURRENT_TIMESTAMP |  |  |
 
-- `epic_task_status_status_check`: CHECK (((status)::text = ANY ((ARRAY['TODO'::character varying, 'DONE'::character varying])::text[])))
+- `epic_task_status_status_check`: CHECK (((status)::text = ANY (ARRAY[('TODO'::character varying)::text, ('DONE'::character varying)::text])))
 
 ## 6. Epic Scoring Service
 
@@ -1331,7 +1339,7 @@ Theo dõi 5 loại cảnh báo dưới dạng các đợt (run) có khoảng ng�
 | `created_at` | timestamptz | có | CURRENT_TIMESTAMP |  |  |
 | `updated_at` | timestamptz | có | CURRENT_TIMESTAMP |  |  |
 
-- `epic_alert_timeline_alert_type_check`: CHECK (((alert_type)::text = ANY ((ARRAY['FAIL_TTM_CNTT'::character varying, 'LATE_TTM_CNTT'::character varying, 'FAIL_TTM_E2E'::character varying, 'MISSING_START_DATE'::character varying, 'DATA_ANOMALY'::character varying])::text[])))
+- `epic_alert_timeline_alert_type_check`: CHECK (((alert_type)::text = ANY (ARRAY[('FAIL_TTM_CNTT'::character varying)::text, ('LATE_TTM_CNTT'::character varying)::text, ('FAIL_TTM_E2E'::character varying)::text, ('MISSING_START_DATE'::character varying)::text, ('DATA_ANOMALY'::character varying)::text])))
 - index `idx_epic_alert_timeline_end_date`: btree (end_date)
 - index `idx_epic_alert_timeline_epic_key`: btree (epic_key)
 - index `idx_epic_alert_timeline_open_run`: UNIQUE btree (epic_key, alert_type) WHERE (end_date IS NULL)
@@ -1615,7 +1623,7 @@ Số liệu 4 widget của Báo cáo Epic start sớm (TTM-CNTT (QLDA) và TTM-C
 | `source` | varchar(10) | không | 'DAILY'::character varying |  |  |
 | `computed_at` | timestamptz | không | CURRENT_TIMESTAMP |  |  |
 
-- `ttm_dashboard_metric_history_source_check`: CHECK (((source)::text = ANY ((ARRAY['DAILY'::character varying, 'BACKFILL'::character varying])::text[])))
+- `ttm_dashboard_metric_history_source_check`: CHECK (((source)::text = ANY (ARRAY[('DAILY'::character varying)::text, ('BACKFILL'::character varying)::text])))
 - index `idx_ttm_dashboard_metric_history_date`: btree (layer_date)
 
 ### `ttm_dashboard_fail_history`
@@ -1629,7 +1637,7 @@ Số liệu 4 widget của Báo cáo Epic start sớm (TTM-CNTT (QLDA) và TTM-C
 | `source` | varchar(10) | không | 'DAILY'::character varying |  |  |
 | `computed_at` | timestamptz | không | CURRENT_TIMESTAMP |  |  |
 
-- `ttm_dashboard_fail_history_source_check`: CHECK (((source)::text = ANY ((ARRAY['DAILY'::character varying, 'BACKFILL'::character varying])::text[])))
+- `ttm_dashboard_fail_history_source_check`: CHECK (((source)::text = ANY (ARRAY[('DAILY'::character varying)::text, ('BACKFILL'::character varying)::text])))
 
 ### `daily_cache_runs`
 
@@ -1750,7 +1758,7 @@ Hai bảng cấu hình singleton lưu Cấu hình tích hợp Jira và số ngà
 | `history_thinning_updated_by_user_id` | int | có |  | FK → users(id) |  |
 
 - `data_retention_configs_history_thinning_daily_limit_check`: CHECK (((history_thinning_daily_limit >= 1000) AND (history_thinning_daily_limit <= 1000000)))
-- `data_retention_configs_history_thinning_last_run_source_check`: CHECK (((history_thinning_last_run_source IS NULL) OR ((history_thinning_last_run_source)::text = ANY ((ARRAY['DAILY'::character varying, 'MANUAL'::character varying])::text[]))))
+- `data_retention_configs_history_thinning_last_run_source_check`: CHECK (((history_thinning_last_run_source IS NULL) OR ((history_thinning_last_run_source)::text = ANY (ARRAY[('DAILY'::character varying)::text, ('MANUAL'::character varying)::text]))))
 - `data_retention_configs_id_check`: CHECK ((id = 1))
 - `data_retention_configs_raw_import_retention_days_check`: CHECK (((raw_import_retention_days >= 7) AND (raw_import_retention_days <= 3650)))
 
@@ -1921,7 +1929,7 @@ Cấu hình Banner thông báo (Mặc định toàn hệ thống hoặc theo t�
 | `updated_at` | timestamptz | không | CURRENT_TIMESTAMP |  |  |
 
 - `chk_info_banners_date_range`: CHECK (((end_date IS NULL) OR (end_date >= start_date)))
-- `info_banners_banner_type_check`: CHECK (((banner_type)::text = ANY ((ARRAY['DEFAULT'::character varying, 'PER_SCREEN'::character varying])::text[])))
+- `info_banners_banner_type_check`: CHECK (((banner_type)::text = ANY (ARRAY[('DEFAULT'::character varying)::text, ('PER_SCREEN'::character varying)::text])))
 - index `uq_info_banners_single_default`: UNIQUE btree (banner_type) WHERE ((banner_type)::text = 'DEFAULT'::text)
 
 ### `float_message_settings`
@@ -2096,7 +2104,7 @@ Phân loại bài viết Bản tin (tên không trùng, không xoá được khi
 | `created_by` | int | có |  | FK → users(id) |  |
 | `created_at` | timestamptz | không | CURRENT_TIMESTAMP |  |  |
 
-- `news_letter_images_kind_check`: CHECK (((kind)::text = ANY ((ARRAY['HEADER'::character varying, 'INLINE'::character varying])::text[])))
+- `news_letter_images_kind_check`: CHECK (((kind)::text = ANY (ARRAY[('HEADER'::character varying)::text, ('INLINE'::character varying)::text])))
 - index `idx_news_letter_images_article`: btree (article_id)
 
 ### `news_letter_article_edits`
@@ -2122,7 +2130,34 @@ Người dùng đã mở bài viết nào — chấm đỏ trên menu Bản tin 
 | `article_id` | int | không |  | PK, FK → news_letter_articles(id) |  |
 | `read_at` | timestamptz | không | CURRENT_TIMESTAMP |  |  |
 
-## 12. SSO, API Key, token import & MCP Server
+## 12. Change log (Release Notes)
+
+```mermaid
+erDiagram
+    change_log {
+        int id PK
+        text version
+        date change_date
+        text detail
+        timestamptz created_at
+    }
+```
+
+### `change_log`
+
+Ghi chú thay đổi phiên bản — Release Notes (`/change-log`, ADMIN trở lên xem): mỗi row là **1 mục thay đổi** (`detail`), gom theo `change_date` (1 dòng bảng/ngày, mỗi mục là 1 bullet); `version` là build stamp (`version.json`) của bản phát hành. Ghi bởi AI agent / chủ sản phẩm qua SQL INSERT hoặc migration (xem AGENTS.md § "Change log").
+
+| Cột | Kiểu | Null | Mặc định | Khoá | Ghi chú |
+|---|---|---|---|---|---|
+| `id` | int (tự tăng) | không |  | PK |  |
+| `version` | text | không |  |  | `TEXT NOT NULL`Build stamp (`yymmdd.hhmm`) của bản phát hành đưa thay đổi này lên |
+| `change_date` | date | không |  |  | `DATE NOT NULL`Ngày thực hiện thay đổi (chỉ giá trị ngày/tháng/năm) — trang gom theo cột này |
+| `detail` | text | không |  |  | `TEXT NOT NULL`Một mục thay đổi (mỗi mục = 1 bullet trong row của ngày) |
+| `created_at` | timestamptz | không | CURRENT_TIMESTAMP |  |  |
+
+- index `idx_change_log_date`: btree (change_date DESC, id DESC)
+
+## 13. SSO, API Key, token import & MCP Server
 
 ```mermaid
 erDiagram
@@ -2334,7 +2369,7 @@ Mã ủy quyền ngắn hạn cho luồng MCP OAuth 2.0 + PKCE (mục 16).
 - index `idx_mcp_oauth_codes_code`: btree (code)
 - index `idx_mcp_oauth_codes_expires`: btree (expires_at)
 
-## 13. Nhật ký & thống kê sử dụng
+## 14. Nhật ký & thống kê sử dụng
 
 ```mermaid
 erDiagram
@@ -2433,7 +2468,114 @@ Số lượt truy cập LŨY KẾ của các dòng `visit_logs` cũ hơn ngày T
 | `visit_count` | bigint | không | 0 |  |  |
 | `updated_at` | timestamptz | có | CURRENT_TIMESTAMP |  |  |
 
-## 14. Danh sách khoá ngoại
+## 15. Góc Pet (game)
+
+```mermaid
+erDiagram
+    game_player_states {
+        int user_id PK, FK
+        jsonb state
+        timestamptz last_heartbeat_at
+        timestamptz updated_at
+    }
+    game_feed {
+        bigint id PK
+        int actor_user_id FK
+        varchar type
+        varchar visibility
+        date event_date
+        jsonb payload
+        timestamptz created_at
+    }
+    game_feed_prefs {
+        int user_id PK, FK
+        jsonb prefs
+        timestamptz updated_at
+    }
+    game_rng_log {
+        bigint id PK
+        int user_id FK
+        varchar event
+        date event_date
+        jsonb odds
+        double_precision roll
+        double_precision variant_roll
+        varchar result
+        boolean clover
+        boolean forced
+        timestamptz created_at
+    }
+    users {
+        int id PK
+    }
+    users ||--o| game_player_states : "user_id"
+    users ||--o{ game_feed : "actor_user_id"
+    users ||--o| game_feed_prefs : "user_id"
+    users ||--o{ game_rng_log : "user_id"
+```
+
+Bảng tham chiếu ngoài nhóm (chỉ vẽ khoá chính): `users`.
+
+### `game_player_states`
+
+Trạng thái game của từng người chơi (trứng, pet, kỷ niệm, số phút hoạt động 60 ngày gần nhất) dạng JSON. Chỉ module `src/modules/game` đọc/ghi; số phút KHÔNG được đưa vào báo cáo admin (BRD 17 BR-09).
+
+| Cột | Kiểu | Null | Mặc định | Khoá | Ghi chú |
+|---|---|---|---|---|---|
+| `user_id` | int | không |  | PK, FK → users(id) |  |
+| `state` | jsonb | không |  |  |  |
+| `last_heartbeat_at` | timestamptz | có |  |  |  |
+| `updated_at` | timestamptz | không | now() |  |  |
+
+### `game_feed`
+
+Bảng tin Góc Pet: tin công khai (nở trứng, pet lên Huyền thoại) và thông báo riêng (trứng thối, đói, bỏ nhà, tèo) chỉ người đó đọc được.
+
+| Cột | Kiểu | Null | Mặc định | Khoá | Ghi chú |
+|---|---|---|---|---|---|
+| `id` | bigint (tự tăng) | không |  | PK |  |
+| `actor_user_id` | int | không |  | FK → users(id) |  |
+| `type` | varchar(40) | không |  |  |  |
+| `visibility` | varchar(10) | không |  |  |  |
+| `event_date` | date | không |  |  |  |
+| `payload` | jsonb | không | '{}'::jsonb |  |  |
+| `created_at` | timestamptz | không | now() |  |  |
+
+- `game_feed_visibility_check`: CHECK (((visibility)::text = ANY ((ARRAY['public'::character varying, 'private'::character varying])::text[])))
+- index `idx_game_feed_actor`: btree (actor_user_id)
+- index `idx_game_feed_event_date`: btree (event_date DESC, id DESC)
+
+### `game_feed_prefs`
+
+Cài đặt bảng tin của từng người: loại tin đã tắt, người đã ẩn, tin đã xem.
+
+| Cột | Kiểu | Null | Mặc định | Khoá | Ghi chú |
+|---|---|---|---|---|---|
+| `user_id` | int | không |  | PK, FK → users(id) |  |
+| `prefs` | jsonb | không |  |  |  |
+| `updated_at` | timestamptz | không | now() |  |  |
+
+### `game_rng_log`
+
+Nhật ký mỗi lần quay nở trứng kèm bảng tỉ lệ đã dùng (kiểm tra lại kết quả ngẫu nhiên, BRD 17 BR-08). Chỉ admin.
+
+| Cột | Kiểu | Null | Mặc định | Khoá | Ghi chú |
+|---|---|---|---|---|---|
+| `id` | bigint (tự tăng) | không |  | PK |  |
+| `user_id` | int | không |  | FK → users(id) |  |
+| `event` | varchar(20) | không | 'hatch'::character varying |  |  |
+| `event_date` | date | không |  |  |  |
+| `odds` | jsonb | không |  |  |  |
+| `roll` | double precision | không |  |  |  |
+| `variant_roll` | double precision | không |  |  |  |
+| `result` | varchar(80) | không |  |  |  |
+| `clover` | boolean | không | false |  |  |
+| `forced` | boolean | không | false |  |  |
+| `created_at` | timestamptz | không | now() |  |  |
+
+- index `idx_game_rng_log_user`: btree (user_id, created_at DESC)
+
+## 16. Danh sách khoá ngoại
 
 | Bảng con | Cột | Tham chiếu | ON DELETE |
 |---|---|---|---|
@@ -2453,6 +2595,10 @@ Số lượt truy cập LŨY KẾ của các dòng `visit_logs` cũ hơn ngày T
 | `epic_task_status` | updated_by_user_id | `users`(id) | SET NULL |
 | `float_message_priorities` | updated_by_user_id | `users`(id) | SET NULL |
 | `float_message_settings` | updated_by_user_id | `users`(id) | SET NULL |
+| `game_feed` | actor_user_id | `users`(id) | CASCADE |
+| `game_feed_prefs` | user_id | `users`(id) | CASCADE |
+| `game_player_states` | user_id | `users`(id) | CASCADE |
+| `game_rng_log` | user_id | `users`(id) | CASCADE |
 | `import_admission_settings` | updated_by_user_id | `users`(id) | SET NULL |
 | `import_api_settings` | updated_by_user_id | `users`(id) | SET NULL |
 | `issues` | epic_id | `issues`(id) | SET NULL |

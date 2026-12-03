@@ -26,6 +26,7 @@ interface CommentRow {
   id: string;
   isDeleted: boolean;
   isSystem: boolean;
+  userId: number | null;
   userName: string;
 }
 
@@ -33,10 +34,12 @@ function toEntry(row: CommentRow): EpicCommentEntry {
   return {
     ...(row.canDelete === undefined ? {} : { canDelete: row.canDelete }),
     content: row.content, createdAt: row.createdAt, id: Number(row.id), isDeleted: row.isDeleted, isSystem: row.isSystem, userName: row.userName,
+    ...(row.userId === null || row.userId === undefined ? {} : { userId: Number(row.userId) }),
   };
 }
 
-const COMMENT_COLUMNS = `id::text AS id, content, created_at::text AS "createdAt", is_deleted AS "isDeleted", is_system AS "isSystem", user_name AS "userName"`;
+// user_id → userId (REQ-20261201-01): lets the comment thread show the author's pet avatar. Additive field.
+const COMMENT_COLUMNS = `id::text AS id, content, created_at::text AS "createdAt", is_deleted AS "isDeleted", is_system AS "isSystem", user_id AS "userId", user_name AS "userName"`;
 
 export interface EpicMarkAccess {
   epicName: string;

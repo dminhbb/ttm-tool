@@ -146,6 +146,20 @@ export function EpicQuickSearch() {
 
   return (
     <>
+      {/* Floating "Tìm nhanh Epic" button (owner 2026-12-02): fixed bottom-right, opens the same
+          quick-search popup as the F key. Hidden while the popup itself is open (its backdrop
+          already covers the screen and Esc / click-outside closes it). */}
+      {!open && !reviewEpicKey && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="Mở tìm nhanh Epic (phím F)"
+          title="Tìm nhanh Epic (F)"
+          className="group fixed right-5 bottom-5 z-[60] grid size-12 cursor-pointer place-items-center rounded-full border border-fb-border bg-fb-surface text-fb-text-primary shadow-[0_8px_24px_-6px_rgba(15,23,42,0.4)] outline-none transition-colors hover:bg-fb-blue-soft hover:text-fb-blue focus-visible:ring-2 focus-visible:ring-fb-blue"
+        >
+          <MagnifyingGlass className="size-6" weight="bold" aria-hidden="true" />
+        </button>
+      )}
       {open && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[80] flex items-start justify-center px-4 pt-[14vh]" onMouseDown={close} role="presentation">
           {/* The same blurred backdrop as the other popups. */}

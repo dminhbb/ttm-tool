@@ -19,13 +19,12 @@ describe('Rule mật khẩu (2026-11-27): chỉ cần tối thiểu 5 ký tự',
   });
 });
 
-describe('MB Theme', () => {
-  it('là IAS + data-skin="mb"; các theme khác không có skin', () => {
-    assert.deepEqual(themeAttributesOf('mb'), { brand: 'ias', skin: 'mb' });
-    for (const choice of THEME_CHOICES.filter((item) => item !== 'mb')) assert.deepEqual(themeAttributesOf(choice), { brand: choice, skin: null });
+describe('Lựa chọn theme (MB Theme đã gỡ, REQ-20261130-02)', () => {
+  it('mỗi theme chỉ có data-brand; không còn skin nào', () => {
+    for (const choice of THEME_CHOICES) assert.deepEqual(themeAttributesOf(choice), { brand: choice });
   });
 
-  it('script chạy trước khi vẽ trang áp đúng thuộc tính cho theme đã lưu', () => {
+  it('script chạy trước khi vẽ trang áp đúng data-brand cho theme đã lưu; "mb" fallback về IAS mặc định (REQ-20261202-09)', () => {
     const run = (stored: string) => {
       const attributes = new Map<string, string>();
       const store = new Map<string, string>([['ttm-theme-brand', stored], ['ttm-theme-brand-timestamp', String(Date.now())]]);
@@ -34,8 +33,11 @@ describe('MB Theme', () => {
       new Function('localStorage', 'document', THEME_BRAND_INIT_SCRIPT)(localStorage, document);
       return [attributes.get('data-brand'), attributes.get('data-skin') ?? null];
     };
-    assert.deepEqual(run('mb'), ['ias', 'mb']);
+    // 'mb' đã bị gỡ khỏi danh sách hợp lệ → quay về IAS ('ias') mặc định, không còn data-skin.
+    assert.deepEqual(run('mb'), ['ias', null]);
+    // 'pink' là theme hợp lệ khác mặc định → giữ nguyên.
     assert.deepEqual(run('pink'), ['pink', null]);
+    // Giá trị không hợp lệ → fallback về IAS ('ias') mặc định.
     assert.deepEqual(run('khac'), ['ias', null]);
   });
 });

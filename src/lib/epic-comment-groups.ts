@@ -201,7 +201,7 @@ function resolveBadgeColorClass(groupKey: CommentGroupKey | 'OUT_OF_SCOPE', tone
  */
 export function packCommentBadges(
   badges: readonly CommentBadgeItem[],
-  maxRowUnits = 34,
+  maxRowUnits = 28,
 ): CommentBadgeItem[] {
   if (badges.length <= 2) return [...badges];
   const lines: { items: CommentBadgeItem[]; used: number }[] = [];
@@ -243,7 +243,7 @@ const PASS_COLUMN_KEYS = new Set(['CNTT_FAIL', 'CNTT_PASS', 'E2E_FAIL', 'E2E_PAS
  * sử dụng cùng bảng màu nền theo nhóm như thiết kế "Tối giản" ('minimal') và được sắp xếp thông minh
  * để ít xuống dòng.
  */
-export function listEpicCommentBadges(row: EpicAlertRowPhased, maxRowUnits = 34): CommentBadgeItem[] {
+export function listEpicCommentBadges(row: EpicAlertRowPhased, maxRowUnits = 28): CommentBadgeItem[] {
   const { groups, headline } = summarizeEpicComments(row);
   const rawBadges: CommentBadgeItem[] = [];
 

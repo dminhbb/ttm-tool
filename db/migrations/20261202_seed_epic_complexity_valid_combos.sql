@@ -12,8 +12,9 @@
 -- SP-Lv34's budget, and TNM-Lv12 uses SP-Lv12's budget. ON CONFLICT ... DO NOTHING keeps any row the
 -- admin has already tuned (seeding never overwrites existing config).
 --
--- ttm_policy_configs  — 9 combos × {TTM_CNTT, TTM_E2E} × policy_set 'DEFAULT'  = 18 rows.
--- epic_status_alert_rules — 9 combos × {Design, In Progress} = 18 rows.
+-- ttm_policy_configs  — 6 NEW combos × {TTM_CNTT, TTM_E2E} × policy_set 'DEFAULT'  = 12 rows
+--                     (CT/SP × Lv12/Lv34 × CNTT/E2E already existed from 9/2026; a fresh DB ends with 20 DEFAULT rows).
+-- epic_status_alert_rules — 6 NEW combos × {Design, In Progress} = 12 rows (4 old combos already existed).
 
 INSERT INTO ttm_policy_configs (ttm_type, epic_complexity_type, from_ttm_field, to_ttm_field, working_days, is_active, policy_set)
 SELECT * FROM (VALUES

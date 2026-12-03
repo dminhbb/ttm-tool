@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import pool, { getClient } from '@/lib/db';
 import { STORY_ISSUE_TYPES_SQL } from '@/lib/issue-resolution-sql';
+import { isLevel1IssueType } from '@/lib/issue-hierarchy';
 
 /**
  * Epic deletion (owner 2026-10-14) — removes every trace of some Epics from the database: the Epic,
@@ -196,6 +197,38 @@ export async function deleteEpicData(client: PoolClient, epicKeys: readonly stri
     tables,
     totalRows: tables.reduce((sum, table) => sum + table.rows, 0),
   };
+}
+
+/** Pure twin of the descendant selection inside `deleteDescendantIssuesOfRetypedEpics`: given the
+ * `resolveEpicDeletionScope` result (Epic + its Stories/Subtasks), keep only the Stories/Subtasks —
+ * drop the re-typed Epic itself, which must stay so the screen can show "ABC-123 -> CTNB". */
+export function descendantIssueKeysOfScope(scope: readonly EpicDeletionScopeItem[]): string[] {
+  return scope.filter((item) => !isLevel1IssueType(item.issueType)).map((item) => item.issueKey);
+}
+
+/**
+ * Removes every Story/Subtask of Epics that were re-typed to CTNB/YCPT (REQ-20261202-10 follow-up).
+ *
+ * When an Epic is converted on Jira but keeps its key (ABC-123 -> CTNB), the crawler stops sending
+ * new data for it but does NOT delete its old data, so its Stories/Subtasks stay in `issues`. This
+ * deletes those descendants in EVERY data layer (every source_import_batch_id) so the re-typed Epic
+ * no longer carries stale child data.
+ *
+ * Unlike `deleteEpicData`, the re-typed Epic ITSELF is kept (it must stay to show `ABC-123 -> CTNB`
+ * and its black-list row), and none of black_listed_epics / epic_alert_timeline / epic_alert_row_cache
+ * is touched — those belong to the Epic, which still exists. Reuses `resolveEpicDeletionScope` so an
+ * issue whose NEWEST state already moved to a different Epic keeps all its layers (owner 2026-10-14).
+ *
+ * Caller passes only the Epics re-typed IN THE CURRENT batch, so this fires exactly once per Epic, at
+ * the moment it is converted — later imports of that same Epic do nothing (it is no longer in the set).
+ */
+export async function deleteDescendantIssuesOfRetypedEpics(client: PoolClient, retypedEpicKeys: readonly string[]): Promise<number> {
+  if (retypedEpicKeys.length === 0) return 0;
+  const scope = await resolveEpicDeletionScope(client, retypedEpicKeys);
+  const descendantKeys = descendantIssueKeysOfScope(scope);
+  if (descendantKeys.length === 0) return 0;
+  const result = await client.query('DELETE FROM issues WHERE issue_key = ANY($1::text[]);', [descendantKeys]);
+  return result.rowCount ?? 0;
 }
 
 /** Epic deletion in its own transaction — the API of the same name. */

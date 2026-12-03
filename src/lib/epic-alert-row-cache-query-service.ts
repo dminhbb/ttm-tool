@@ -37,6 +37,9 @@ export interface EpicAlertRowCacheFilters {
    * the viewer, MINE = has a comment and the viewer is one of its PM/SMs. Without one, the Epics the viewer hid are
    * left out of the list. */
   markFilter?: 'HIDDEN' | 'MARKED' | 'MINE';
+  /** "Epic đã chuyển type" quick filter (REQ-20261202-10 follow-up): only the Epics whose new_epic_type is set
+   * (converted to CTNB/YCPT on Jira). Combined AND with every other filter. */
+  retyped?: boolean;
   /** With MARKED: narrow to Epics of these PM/SMs (e-mail local parts, as in owner_names). */
   markedPmSm?: string[];
   /** The viewer (the previewed user under "Xem dưới quyền"): whose Hide applies, and MINE. */
@@ -174,6 +177,12 @@ export function buildFilterClause(scope: AccessScope, filters: EpicAlertRowCache
     }
   } else if (!options.ignoreHidden && filters.epicKeys === undefined) {
     clauses.push(`NOT ${viewerHidClause()}`);
+  }
+
+  // "Epic đã chuyển type" (REQ-20261202-10 follow-up): new_epic_type lives in row_data (see epic-alert-types.ts);
+  // a set, non-empty value is a converted Epic. Combined AND with every other filter.
+  if (filters.retyped) {
+    clauses.push(`(row_data->>'newEpicType') IS NOT NULL AND (row_data->>'newEpicType') <> ''`);
   }
 
   if (filters.epicKeys !== undefined) {

@@ -908,8 +908,10 @@ export async function importSqlFile(sqlText: string, selectedTables?: Set<string
           if (unknown.length > 0) resultByTable.get('issues')!.note = skippedColumnsNote(unknown);
 
           // Clean up any existing issues on the target DB whose issue_key is no longer
-          // present in the imported surface layer, as well as any issues with aggregated_at newer than importNow,
-          // so DISTINCT ON (issue_key) ORDER BY aggregated_at DESC reflects the imported surface layer 100%.
+          // present in the imported surface layer, as well as any issues with aggregated_at newer than importNow.
+          // The final INSERT orders the per-issue_key dedup by the file's ORIGINAL aggregated_at (kept in the CTE's
+          // _import_src_aggregated_at), not the importNow stamp it is written back with — so the "latest" row picked
+          // by DISTINCT ON (issue_key) is the newest source layer, not the highest id.
           const deletedIssues = await client.query(`
             DELETE FROM "issues" AS i
             WHERE NOT EXISTS (
@@ -924,10 +926,11 @@ export async function importSqlFile(sqlText: string, selectedTables?: Set<string
             if (col === 'source_import_batch_id') return '$1::int AS "source_import_batch_id"';
             if (col === 'aggregated_at' || col === 'created_at' || col === 'updated_at') return `$2::timestamptz AS ${quoteIdent(col)}`;
             if (col === 'parent_id' || col === 'epic_id') return `NULL::int AS ${quoteIdent(col)}`;
-            return quoteIdent(col);
+            return `src.${quoteIdent(col)}`;
           }).join(', ');
           const issuesRes = await client.query(
-            `INSERT INTO "issues" (${targetColsSql}) SELECT DISTINCT ON ("issue_key") ${selectColsSql} FROM tmp_smart_issues ORDER BY "issue_key", aggregated_at DESC, id DESC;`,
+            `WITH src AS (SELECT *, aggregated_at AS _import_src_aggregated_at FROM tmp_smart_issues)
+             INSERT INTO "issues" (${targetColsSql}) SELECT DISTINCT ON (src."issue_key") ${selectColsSql} FROM src ORDER BY src."issue_key", _import_src_aggregated_at DESC, src.id DESC;`,
             [smartImportBatchId, importNow],
           );
           const insertedIssueCount = issuesRes.rowCount ?? 0;
@@ -1113,7 +1116,11 @@ export async function importSqlFile(sqlText: string, selectedTables?: Set<string
     const actorChangedId = actorSnapshot !== null && actorTargetId !== actorId;
     if (actorSnapshot?.plan.mode === 'MOVED') {
       await client.query('INSERT INTO users SELECT * FROM jsonb_populate_record(NULL::users, $1::jsonb);', [JSON.stringify({ ...actorSnapshot.row, id: actorTargetId })]);
-      resultByTable.get('users')!.note = `Tài khoản đang import không có trong file và id ${actorId} thuộc về người khác — đã giữ tài khoản dưới id ${actorTargetId}.`;
+      // The importing account is kept under a new id, but the rows that used to grant it access (user_projects,
+      // user_domains, user_view_*) still point at the OLD id — which the file has now assigned to someone else, and
+      // the import mirrors those rows to that other person. So the account stays signed in but LOSES its per-project /
+      // domain / view access. Warn clearly so the admin re-grants it instead of thinking the app is broken.
+      resultByTable.get('users')!.note = `Tài khoản đang import không có trong file và id ${actorId} thuộc về người khác — đã giữ tài khoản dưới id ${actorTargetId}. LƯU Ý: phân quyền dự án / domain / xem của tài khoản này không được chuyển theo id mới (id cũ giờ thuộc người khác trong file) — cần cấp lại sau khi import.`;
     }
 
     // A Smart import rewrites `users`: an id may now be another person, so no login of this database survives it —

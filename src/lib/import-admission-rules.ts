@@ -216,6 +216,10 @@ export function planImportAdmission(
   toIsoDate: (raw: string) => string | null,
   /** Epic key → last day the database saw it not Released / MVP Done (see AdmissionEpicFacts). */
   lastUnreleasedSeen: ReadonlyMap<string, string> = new Map(),
+  /** Epic keys that ALREADY exist in the system (REQ-20261202-10). A re-typed Epic (row.newEpicType
+   * set — hierarchy_level = CTNB/YCPT) is let through only when its key is already known, so it can be
+   * updated + black-listed; a brand-new CTNB/YCPT Epic is denied by NOT_EPIC_TYPE like before. */
+  existingEpicKeys: ReadonlySet<string> = new Set(),
 ): ImportAdmissionPlan {
   const denied = new Map<string, DeniedEpicInFile>();
   for (const [key, entry] of list) {
@@ -236,6 +240,11 @@ export function planImportAdmission(
     const facts = admissionFactsOfRow(row, toIsoDate, lastUnreleasedSeen.get(key) ?? null);
     // An AUTO_EXEMPT entry only waives rule B; the other rules still apply to it.
     const violations = evaluateImportAdmission(facts, settings).filter((violation) => !allowance || violation.code !== 'RELEASED_BEFORE');
+    // REQ-20261202-10: a re-typed Epic (hierarchy_level = CTNB/YCPT) is only admitted when its key
+    // already exists in the system (so it can be refreshed + black-listed). A brand-new one stays out.
+    if (row.newEpicType && !existingEpicKeys.has(key)) {
+      violations.push({ code: 'NOT_EPIC_TYPE', message: `Epic đổi type "${row.newEpicType}" (epic_key mới, chưa từng tồn tại trong hệ thống) — chỉ nhận issue type Epic` });
+    }
     if (violations.length > 0) {
       denied.set(key, { epicKey: key, origin: 'RULE', row, violations });
       continue;

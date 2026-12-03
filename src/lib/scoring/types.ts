@@ -90,6 +90,10 @@ export interface EpicFacts {
   /** issues.change_id / change_id_amt — CSV Change_ID, Change_ID_AMT (2026-11-09), read by "Thiếu Change ID" (rules/change-id.ts). */
   changeId?: string | null;
   changeIdAmt?: string | null;
+  /** issues.epic_extra_day — "Epic extra day(s)" (2026-12-01, REQ-20261130-06): số ngày làm việc cộng
+   * thêm vào ngày kết thúc THỰC TẾ (r4gDate / e2eEndDate) rồi mới so với Target cũ, trong đánh giá
+   * pass/fail TTM-CNTT & TTM-E2E. null = không nới thời hạn (đọc là 0). */
+  epicExtraDay?: number | null;
 }
 
 export type TtmAppliedKind = 'EXCEPTION' | 'NOT_APPLICABLE' | 'STANDARD';
@@ -253,6 +257,10 @@ export interface DerivedMetrics {
   e2eCalcBroken: boolean;
   releaseGraceDeadline: IsoDate | null;
   phases: Record<TtmPhaseKey, PhaseDerived> | null;
+  /** issues.epic_extra_day (REQ-20261130-06): số ngày làm việc cộng thêm vào ngày kết thúc THỰC TẾ
+   * (r4gDate / e2eEndDate) rồi mới so với Target cũ, trong đánh giá pass/fail TTM-CNTT & TTM-E2E.
+   * Không dời Target hiển thị (cnttTargetDate/e2eTargetDate giữ nguyên). ≥ 0; 0 = không nới thời hạn. */
+  epicExtraDay: number;
 }
 
 export interface IndexFlags {

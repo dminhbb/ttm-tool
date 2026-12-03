@@ -37,6 +37,21 @@ describe('PyJiraApiAdapter — crawl tool V16 / V16.1 columns (2026-11-04)', () 
     const old = parsePyJiraApi('hierarchy_level,project_key,epic_key,epic_name\nEPIC,BPMCN,BPMCN-1,Epic cũ').issues[0];
     assert.equal(old.epicRealStartDate, undefined);
   });
+
+  it('epic_extra_day (REQ-20261130-06): đọc "Epic_Extra_Day" trên EPIC rows; empty/NULL/thiếu cột → undefined', () => {
+    const csv = [
+      'hierarchy_level,project_key,epic_key,epic_name,Epic_Extra_Day',
+      'EPIC,BPMCN,BPMCN-1,Epic một,5',
+      'EPIC,BPMCN,BPMCN-2,Epic hai,NULL',
+      'EPIC,BPMCN,BPMCN-3,Epic ba,',
+      'EPIC,BPMCN,BPMCN-4,Epic bốn',
+    ].join('\n');
+    const [a, b, c, d] = parsePyJiraApi(csv).issues;
+    assert.equal(a.epicExtraDay, '5');
+    assert.equal(b.epicExtraDay, undefined);
+    assert.equal(c.epicExtraDay, undefined);
+    assert.equal(d.epicExtraDay, undefined);
+  });
 });
 
 describe('PyJiraApiAdapter — new CSV fields (previous_status & khau_* causes)', () => {
@@ -134,5 +149,44 @@ describe('PyJiraApiAdapter — Change_ID / Change_ID_AMT / epic_pentest_status (
     assert.equal(blank.pentestStatus, undefined);
     const old = parsePyJiraApi('hierarchy_level,project_key,epic_key,epic_name\nEPIC,BPMCN,BPMCN-1,Epic cũ').issues[0];
     assert.equal(old.changeIdAmt, undefined);
+  });
+});
+
+describe('PyJiraApiAdapter — hierarchy_level CTNB / YCPT (re-typed Epic, REQ-20261202-10)', () => {
+  const header = 'hierarchy_level,project_key,epic_key,epic_name,epic_status,epic_r4g_date,epic_idea_approval_date,epic_start_date,epic_due_date';
+
+  it('parses a CTNB row like an Epic but marks newEpicType="CTNB"', () => {
+    const [epic] = parsePyJiraApi(`${header}\nCTNB,WM,WM-1,Epic đổi CTNB,Released,2026-08-24,2026-01-01,2026-02-01,2026-08-01`).issues;
+    assert.equal(epic.issueKey, 'WM-1');
+    assert.equal(epic.issueType, 'Epic'); // stays Epic so the hierarchy keeps it level 1
+    assert.equal(epic.newEpicType, 'CTNB');
+    assert.equal(epic.r4gDate, '2026-08-24');
+    assert.equal(epic.status, 'Released');
+  });
+
+  it('parses a YCPT row like an Epic but marks newEpicType="YCPT"', () => {
+    const [epic] = parsePyJiraApi(`${header}\nycpt,WM,WM-2,Epic đổi YCPT,In Progress,,2026-01-02,2026-02-02,2026-08-02`).issues;
+    assert.equal(epic.issueKey, 'WM-2');
+    assert.equal(epic.issueType, 'Epic');
+    assert.equal(epic.newEpicType, 'YCPT');
+    assert.equal(epic.ideaApprovedDate, '2026-01-02');
+  });
+
+  it('a normal epic row has no newEpicType', () => {
+    const [epic] = parsePyJiraApi(`${header}\nEPIC,WM,WM-3,Epic thường,Released,2026-08-24,,,`).issues;
+    assert.equal(epic.issueType, 'Epic');
+    assert.equal(epic.newEpicType, undefined);
+  });
+
+  it('mixed levels: story and subtask rows are untouched by the re-type logic', () => {
+    const [epic, story, subtask] = parsePyJiraApi([
+      'hierarchy_level,project_key,epic_key,epic_name,epic_status,story_key,story_issue_type,story_summary,subtask_key,subtask_issue_type,subtask_summary',
+      'CTNB,WM,WM-9,Epic đổi CTNB,Released,,,,,,,',
+      'STORY,WM,WM-9,,,WM-10,Story,Story một,,,',
+      'SUBTASK,WM,WM-9,,,WM-10,,,,WM-11,Sub-task,Việc',
+    ].join('\n')).issues;
+    assert.equal(epic.newEpicType, 'CTNB');
+    assert.equal(story.newEpicType, undefined);
+    assert.equal(subtask.newEpicType, undefined);
   });
 });

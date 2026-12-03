@@ -250,6 +250,12 @@ export interface EpicBrowserSummary {
   /** "Đơn vị yêu cầu" — issues.requesting_unit, epic rows only (Py Jira API adapter). */
   requestingUnit: string | null;
   startDate: string | null;
+  /** "R4G Date mục tiêu" — baseline TTM-CNTT (Start Date + ngân sách làm việc − 1 ngày), đọc từ displayed row cache
+   * (`targetR4gDate` = `derived.cnttTargetDate` của Scoring Service); fallback `issues.target_r4g_date`. REQ-20261130-05. */
+  targetR4gDate: string | null;
+  /** "Epic extra day(s)" — issues.epic_extra_day (REQ-20261130-06): số ngày làm việc cộng thêm vào ngày
+   * kết thúc thực tế khi đánh giá pass/fail TTM-CNTT & TTM-E2E. null = không nới thời hạn. */
+  epicExtraDay: number | null;
   status: string;
   ttmCnttVerdict?: 'PASS' | 'FAIL' | 'DATA_ANOMALY' | 'EXCLUDED' | 'PENDING' | 'N_A';
   ttmCnttVerdictLabel?: string;
@@ -259,6 +265,11 @@ export interface EpicBrowserSummary {
   /** TTM-E2E verdict (badge E2E_PASS / E2E_FAIL) — shown beside the TTM-CNTT verdict in the "Đánh giá" row. */
   ttmE2eVerdict?: 'PASS' | 'FAIL' | 'N_A';
   ttmE2eVerdictLabel?: string;
+  /** Ngân sách TTM-CNTT (working_days) theo `epicComplexityType`, policy_set DEFAULT — null khi không tìm thấy
+   * (Epic ngoại lệ / type chưa có policy). Cho title popup Thông tin Epic (REQ-20261130-03). */
+  ttmCnttBudgetWorkingDays?: number | null;
+  /** Ngân sách TTM-E2E (working_days) — null khi không tìm thấy. */
+  ttmE2eBudgetWorkingDays?: number | null;
 }
 
 interface EpicBrowserSummaryRow {
@@ -293,6 +304,8 @@ interface EpicBrowserSummaryRow {
   project: string | null;
   requestingUnit: string | null;
   startDate: string | null;
+  targetR4gDate: string | null;
+  epicExtraDay: number | null;
   status: string;
 }
 
@@ -341,7 +354,7 @@ export async function getEpicBrowserSummary(epicKey: string): Promise<EpicBrowse
     pool.query<EpicBrowserSummaryRow>(`
       SELECT
         issues.issue_key AS "epicKey", issues.issue_name AS "epicName", issues.current_status AS status,
-        issues.start_date::text AS "startDate", issues.idea_approved_date::text AS "ideaApprovedDate",
+        issues.start_date::text AS "startDate", issues.target_r4g_date::text AS "targetR4gDate", issues.idea_approved_date::text AS "ideaApprovedDate",
         issues.r4g_date::text AS "r4gDate", issues.due_date::text AS "dueDate",
         issues.jira_created_at::text AS "jiraCreatedAt", issues.created_at::text AS "createdAt",
         issues.requirement_level AS "requirementLevel",
@@ -364,6 +377,7 @@ export async function getEpicBrowserSummary(epicKey: string): Promise<EpicBrowse
         issues.change_id AS "changeId",
         issues.change_id_amt AS "changeIdAmt",
         issues.pentest_status AS "pentestStatus",
+        issues.epic_extra_day AS "epicExtraDay",
         issues.requesting_unit AS "requestingUnit", issues.aggregated_at::text AS "aggregatedAt",
         COALESCE(
           NULLIF(issues.project_key, ''),
@@ -400,6 +414,23 @@ export async function getEpicBrowserSummary(epicKey: string): Promise<EpicBrowse
 
   const row = result.rows[0];
   if (!row) return null;
+
+  // Ngân sách TTM-CNTT / TTM-E2E theo loại phân loại Epic (policy DEFAULT) — cho title popup Thông tin Epic.
+  let ttmCnttBudgetWorkingDays: number | null = null;
+  let ttmE2eBudgetWorkingDays: number | null = null;
+  const complexity = row.epicComplexityType?.trim();
+  if (complexity) {
+    const budgetResult = await pool.query<{ ttmType: string; workingDays: number }>(`
+      SELECT ttm_type AS "ttmType", working_days AS "workingDays"
+      FROM ttm_policy_configs
+      WHERE policy_set = 'DEFAULT' AND is_active AND epic_complexity_type = $1
+        AND ttm_type IN ('TTM_CNTT', 'TTM_E2E');
+    `, [complexity]);
+    for (const item of budgetResult.rows) {
+      if (item.ttmType === 'TTM_CNTT') ttmCnttBudgetWorkingDays = item.workingDays;
+      else if (item.ttmType === 'TTM_E2E') ttmE2eBudgetWorkingDays = item.workingDays;
+    }
+  }
 
   const { hasMissingFailReason, ttmCnttVerdict, ttmCnttVerdictLabel } = ttmCnttVerdictOf(displayedRow, ttmBlackListed);
   const { ttmE2eVerdict, ttmE2eVerdictLabel } = ttmE2eVerdictOf(displayedRow);
@@ -441,6 +472,11 @@ export async function getEpicBrowserSummary(epicKey: string): Promise<EpicBrowse
     projectName: projectMeta?.projectName ?? '',
     requestingUnit: row.requestingUnit,
     startDate: row.startDate,
+    // "R4G Date mục tiêu" = baseline TTM-CNTT mà màn Quản trị Epic hiển thị. `issues.target_r4g_date` hầu như luôn
+    // NULL trong dữ liệu → dùng `targetR4gDate` của displayed row cache (đã tính `cnttTargetDate` = Start + ngân sách − 1
+    // ngày làm việc qua Scoring Service), fallback `issues.target_r4g_date` khi không có cache. REQ-20261130-05.
+    targetR4gDate: displayedRow?.targetR4gDate ?? row.targetR4gDate,
+    epicExtraDay: row.epicExtraDay,
     status: row.status,
     ttmBlackListed,
     ttmCnttVerdict,
@@ -448,5 +484,7 @@ export async function getEpicBrowserSummary(epicKey: string): Promise<EpicBrowse
     hasMissingFailReason,
     ttmE2eVerdict,
     ttmE2eVerdictLabel,
+    ttmCnttBudgetWorkingDays,
+    ttmE2eBudgetWorkingDays,
   };
 }

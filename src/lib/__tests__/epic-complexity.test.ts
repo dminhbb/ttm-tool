@@ -114,3 +114,26 @@ describe('Chuẩn hoá chuỗi Loại yêu cầu (2026-11-24)', () => {
     }
   });
 });
+
+describe('Migration 20261206 — chữ hoa CÓ DẤU tiếng Việt phải khớp kết quả backfill (translate mapping)', () => {
+  it('toàn bộ chữ hoa có dấu của từng loại yêu cầu vẫn map đúng mã (migration thay `lower()` bằng `translate()` vì `lower()` SQL không lower dấu ở locale C/POSIX)', () => {
+    // "CẢI TIẾN", "TÍNH NĂNG MỚI", "SẢN PHẨM", "HỆ THỐNG MỚI", "QUY TRÌNH", "DỊCH VỤ", "GIẢI PHÁP NỀN TẢNG"
+    assert.equal(computeEpicComplexity('CẢI TIẾN', '2'), 'CT-Lv12');
+    assert.equal(computeEpicComplexity('CẢI TIẾN', '4'), 'CT-Lv34');
+    assert.equal(computeEpicComplexity('TÍNH NĂNG MỚI', '1'), 'TNM-Lv12');
+    assert.equal(computeEpicComplexity('TÍNH NĂNG MỚI', '3'), 'TNM-Lv34');
+    assert.equal(computeEpicComplexity('SẢN PHẨM', '1'), 'SP-Lv12');
+    assert.equal(computeEpicComplexity('SẢN PHẨM', '4'), 'SP-Lv34');
+    assert.equal(computeEpicComplexity('HỆ THỐNG MỚI', '1'), 'HTM-Lv12');
+    assert.equal(computeEpicComplexity('HỆ THỐNG MỚI', '4'), 'HTM-Lv34');
+    assert.equal(computeEpicComplexity('QUY TRÌNH', '2'), 'QT-Lv12');
+    assert.equal(computeEpicComplexity('QUY TRÌNH', '4'), 'QT-Lv34');
+    assert.equal(computeEpicComplexity('DỊCH VỤ', '1'), 'DV-Lv12');
+    assert.equal(computeEpicComplexity('DỊCH VỤ', '4'), 'DV-Lv34');
+    assert.equal(computeEpicComplexity('GIẢI PHÁP NỀN TẢNG', '1'), 'GPNT-Lv12');
+    assert.equal(computeEpicComplexity('GIẢI PHÁP NỀN TẢNG', '4'), 'GPNT-Lv34');
+    // NFD + hoa có dấu (crawl / Jira có thể trả dấu tách rời).
+    assert.equal(computeEpicComplexity('SẢN PHẨM'.normalize('NFD'), '3'), 'SP-Lv34');
+    assert.equal(computeEpicComplexity('GIẢI PHÁP NỀN TẢNG'.normalize('NFD'), '4'), 'GPNT-Lv34');
+  });
+});

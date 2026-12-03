@@ -58,6 +58,14 @@ export interface RawJiraIssue {
   changeId?: string;       // Change_ID — Jira "Change ID" (rule "Thiếu Change ID")
   changeIdAmt?: string;    // Change_ID_AMT — Change ID in the AMT tool (rule "Thiếu Change ID")
   pentestStatus?: string;  // epic_pentest_status — "Done" = phase PENTEST done
+  // "Epic extra day(s)" (2026-12-01, REQ-20261130-06): số ngày làm việc cộng thêm vào ngày kết thúc
+  // thực tế (r4g_date / e2e end) khi đánh giá pass/fail TTM-CNTT & TTM-E2E. Chỉ có trên EPIC rows.
+  epicExtraDay?: string;   // Epic_Extra_Day — số nguyên không âm; ''/'NULL' = không nới thời hạn
+  // Req #1 (REQ-20261202-10): row hierarchy_level = 'CTNB'/'YCPT' — một Epic bị đổi type trên Jira
+  // nhưng epic-key giữ nguyên. issues.issue_type vẫn 'Epic' (vẫn là dòng cấp 1 về phân cấp); đây là
+  // dấu hiệu để import cập nhật dữ liệu + thêm vào black_listed_epics (source=IMPORT) khi epic_key đã
+  // tồn tại trong hệ thống, hoặc bị rule Từ chối import loại khi epic_key chưa từng tồn tại.
+  newEpicType?: 'CTNB' | 'YCPT';
 }
 
 /** A cell the crawl tool writes as '' or 'NULL' for "no value" → undefined; anything else trimmed. */
@@ -173,6 +181,8 @@ export function mapCSVToRawIssues(rows: string[][]): { issues: RawJiraIssue[]; h
   const idxMainFailDept = getIndex(['main_fail_dept', 'epic_main_fail_dept', 'Phòng chịu trách nhiệm chính']);
   const idxTtmApplied = getIndex([...TTM_APPLIED_HEADERS]);
   const idxExceptTtmPlan = getIndex([...EXCEPT_TTM_PLAN_HEADERS]);
+  // "Epic extra day(s)" (2026-12-01, REQ-20261130-06) — crawl tool, EPIC rows only.
+  const idxEpicExtraDay = getIndex(['Epic_Extra_Day', 'Epic extra day', 'Epic Extra Day', 'epic_extra_day']);
   
   for (let r = 1; r < rows.length; r++) {
     const row = rows[r];
@@ -219,6 +229,7 @@ export function mapCSVToRawIssues(rows: string[][]): { issues: RawJiraIssue[]; h
       mainFailDept: getValue(idxMainFailDept) || undefined,
       ttmApplied: getValue(idxTtmApplied) || undefined,
       exceptTtmPlan: getValue(idxExceptTtmPlan) || undefined,
+      epicExtraDay: getValue(idxEpicExtraDay) || undefined,
     });
   }
   

@@ -14,26 +14,56 @@
 -- Mirrors computeEpicComplexity's exact rule and its CT-Lv12 default for anything unmatched/missing.
 -- Only touches rows still on the retired scheme (or NULL) — safe to run again with no effect on
 -- rows already reclassified.
-UPDATE issues i
-SET epic_complexity_type = CASE
-  WHEN raw.request_type IN ('sản phẩm/dịch vụ/quy trình mới', 'sản phẩm') AND raw.request_level IN ('3', '4') THEN 'SP-Lv34'
-  WHEN raw.request_type IN ('sản phẩm/dịch vụ/quy trình mới', 'sản phẩm') AND raw.request_level IN ('1', '2') THEN 'SP-Lv12'
-  WHEN raw.request_type IN ('cải tiến', 'tính năng mới') AND raw.request_level IN ('3', '4') THEN 'CT-Lv34'
-  ELSE 'CT-Lv12'
-END,
-updated_at = CURRENT_TIMESTAMP
-FROM (
+--
+-- SỬA LẠI 2026-11-30 (REQ-20261130-01): bản trước dùng `lower()` SQL — không hạ được chữ hoa có dấu ở
+-- locale C/POSIX. Nay thay bằng `regexp_replace` bỏ dấu + lower ASCII, đúng trên mọi locale.
+-- (Lưu ý: migration 20261205/20261206 — đã sửa tương tự — tính lại toàn bộ sau này, nên lỗi scheme cũ ở
+-- đây sẽ được overwrite đúng.)
+WITH raw_base AS (
   SELECT
     i2.issue_key,
     i2.source_import_batch_id,
-    lower(trim(COALESCE(ir.normalized_data_json::jsonb ->> 'epicType', ''))) AS request_type,
-    lower(trim(COALESCE(i2.requirement_level, ''))) AS request_level
+    COALESCE(ir.normalized_data_json::jsonb ->> 'epicType', '') AS epic_type,
+    COALESCE(i2.requirement_level, '') AS req_level
   FROM issues i2
   LEFT JOIN import_rows ir
     ON ir.import_batch_id = i2.source_import_batch_id
     AND ir.normalized_data_json::jsonb ->> 'issueKey' = i2.issue_key
   WHERE UPPER(i2.issue_type) IN ('EPIC', 'CTNB')
-) raw
+),
+raw AS (
+  SELECT issue_key, source_import_batch_id,
+    lower(btrim(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(
+      epic_type,
+      '[áàảãạăắằẳẵặâấầẩẫậÁÀẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬ]', 'a', 'g'),
+      '[éèẻẽẹêếềểễệÉÈẺẼẸÊẾỀỂỄỆ]', 'e', 'g'),
+      '[íìỉĩịÍÌỈĨỊ]', 'i', 'g'),
+      '[óòỏõọôốồổỗộơờớởỡợÓÒỎÕỌÔỐỒỔỖỘƠỜỚỞỠỢ]', 'o', 'g'),
+      '[úùủũụưừứửữựÚÙỦŨỤƯỪỨỬỮỰ]', 'u', 'g'),
+      '[ýỳỷỹỵÝỲỶỸỴ]', 'y', 'g'),
+      '[đĐ]', 'd', 'g')
+    )) AS request_type,
+    lower(btrim(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(
+      req_level,
+      '[áàảãạăắằẳẵặâấầẩẫậÁÀẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬ]', 'a', 'g'),
+      '[éèẻẽẹêếềểễệÉÈẺẼẸÊẾỀỂỄỆ]', 'e', 'g'),
+      '[íìỉĩịÍÌỈĨỊ]', 'i', 'g'),
+      '[óòỏõọôốồổỗộơờớởỡợÓÒỎÕỌÔỐỒỔỖỘƠỜỚỞỠỢ]', 'o', 'g'),
+      '[úùủũụưừứửữựÚÙỦŨỤƯỪỨỬỮỰ]', 'u', 'g'),
+      '[ýỳỷỹỵÝỲỶỸỴ]', 'y', 'g'),
+      '[đĐ]', 'd', 'g')
+    )) AS request_level
+  FROM raw_base
+)
+UPDATE issues i
+SET epic_complexity_type = CASE
+  WHEN raw.request_type IN ('san pham/dich vu/quy trinh moi', 'san pham') AND raw.request_level IN ('3', '4') THEN 'SP-Lv34'
+  WHEN raw.request_type IN ('san pham/dich vu/quy trinh moi', 'san pham') AND raw.request_level IN ('1', '2') THEN 'SP-Lv12'
+  WHEN raw.request_type IN ('cai tien', 'tinh nang moi') AND raw.request_level IN ('3', '4') THEN 'CT-Lv34'
+  ELSE 'CT-Lv12'
+END,
+updated_at = CURRENT_TIMESTAMP
+FROM raw
 WHERE raw.issue_key = i.issue_key
   AND raw.source_import_batch_id = i.source_import_batch_id
   AND UPPER(i.issue_type) IN ('EPIC', 'CTNB')

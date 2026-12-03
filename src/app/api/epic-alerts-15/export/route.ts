@@ -47,6 +47,7 @@ function parseCacheFilters(searchParams: URLSearchParams, viewerUserId: number):
     search: searchParams.get('search') || undefined,
     markFilter: ['HIDDEN', 'MARKED', 'MINE'].includes(searchParams.get('markFilter') ?? '') ? (searchParams.get('markFilter') as 'HIDDEN' | 'MARKED' | 'MINE') : undefined,
     markedPmSm: csv('markedPmSm'),
+    retyped: searchParams.get('retyped') === '1',
     viewerUserId,
   };
 }
@@ -102,7 +103,12 @@ async function queryAllCachedRows(
     FROM epic_alert_row_cache
     LEFT JOIN LATERAL (
       SELECT i.epic_real_start_date::text AS "epicRealStartDate", NULLIF(i.request_type, '') AS "requestType"
-      FROM issues i WHERE i.issue_key = epic_alert_row_cache.epic_key ORDER BY i.aggregated_at DESC LIMIT 1
+      FROM issues i
+      WHERE i.issue_key = epic_alert_row_cache.epic_key
+        -- Same layer as the cached row: only the issues version in force when the cache was computed, so
+        -- Loại Epic / Actual Start date never mix a newer import layer into a still-stale cache row.
+        AND i.aggregated_at <= epic_alert_row_cache.computed_at
+      ORDER BY i.aggregated_at DESC LIMIT 1
     ) latest ON TRUE
     WHERE ${whereSql}
     `,
@@ -134,6 +140,7 @@ function fullModeOptions(searchParams: URLSearchParams, viewerOwner: string): Fu
     ruleGroupFilters: searchParams.getAll('ruleGroup').map((value) => value.trim()).filter(Boolean),
     search: searchParams.get('search') || '',
     markFilter,
+    retyped: searchParams.get('retyped') === '1',
     markedPmSmFilters: csv('markedPmSm'),
     viewerOwnerName: viewerOwner,
   };

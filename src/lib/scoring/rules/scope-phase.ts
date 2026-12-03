@@ -1,8 +1,8 @@
 import { computeQaInScope, computeTtmCnttInScope } from '../../ttm-scope-rules';
-import { PHASE_KEYS, STATUS_INDEX } from '../derive';
+import { isPhaseExcusedByLater, PHASE_KEYS, STATUS_INDEX } from '../derive';
 import { finding } from './rule-types';
 import type { ScoringRule } from './rule-types';
-import type { Finding } from '../types';
+import type { Finding, TtmPhaseKey } from '../types';
 
 /** Axis SCOPE — "Phạm vi dữ liệu cho TTM" (Cấu hình cảnh báo); bounds inclusive, see ttm-scope-rules.ts. Always runs:
  * it decides whether an Epic is COUNTED, not how it is judged (spec 2026-10-25, D15). */
@@ -64,11 +64,12 @@ export const phaseRule: ScoringRule = {
       findings.push(finding('PHASE_COMPLETION_UNAVAILABLE', `Không có dữ liệu story/subtask tại ${ctx.asOf} — không xác định được pha đã hoàn thành hay chưa.`));
     }
     // Owner 2026-11-26: a phase is never "Trễ pha" once a LATER phase is done or the Epic is Released — the Epic is past
-    // it (e.g. a Released Epic without "epic_pentest_status = Done"). Same rule the Quản trị Epic cells already paint
-    // green (laterPhaseDoneFor), now judged here so every screen and the notes popup agree.
+    // it (e.g. a Released Epic without "epic_pentest_status = Done"). Same rule the Quản trị Epic cells paint green
+    // (laterPhaseDoneFor), via the shared isPhaseExcusedByLater — so the verdict, notes popup and cell colour agree.
     const phases = derived.phases;
     const released = derived.statusIndex === STATUS_INDEX.RELEASED || (facts.phaseCompletion?.releasedDone ?? false);
-    const laterPhaseDone = (index: number) => released || PHASE_KEYS.slice(index + 1).some((later) => phases[later].isDone);
+    const phasesIsDone = Object.fromEntries(PHASE_KEYS.map((phase): [TtmPhaseKey, boolean] => [phase, phases[phase].isDone])) as Record<TtmPhaseKey, boolean>;
+    const laterPhaseDone = (index: number) => isPhaseExcusedByLater(phasesIsDone, index, released);
     PHASE_KEYS.forEach((phase, index) => {
       const cell = phases[phase];
       const evidence = { baselineDate: cell.baselineDate };

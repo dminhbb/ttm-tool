@@ -71,7 +71,9 @@ số cứng trong code. Đây là nguồn DUY NHẤT cho mốc hạn TTM — kh�
 Lược đồ SIMPLE/COMPLEX cũ vẫn còn được DB chấp nhận (`CHECK` constraint không xóa các giá trị cũ) để
 không phá vỡ các dòng rule cũ do admin đã cấu hình trước đây, nhưng **không còn Epic nào được phân
 loại là SIMPLE/COMPLEX nữa**. Các dòng Epic lịch sử đã được recompute/backfill (migration `20261201`,
-`20261203`, `20261204`); dòng level NULL / "Chưa xác định" giữ `CT-Lv12` để rule R5 đánh dấu thiếu level.
+`20261203`, `20261204`, `20261205`, `20261206`). Lưu ý: dòng level NULL / "Chưa xác định" kèm Loại yêu
+cầu legacy → `SP-Lv12` = "Phân loại sai Epic" (R6 loại khỏi chấm Đạt/Fail) theo quyết định 26/11/2026 —
+không còn giữ `CT-Lv12` để R5 đánh dấu thiếu level cho nhóm này.
 
 ## 3. Ngày làm việc
 

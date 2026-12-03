@@ -1,5 +1,6 @@
 import { isReopenedStatus, STATUS_INDEX } from '../derive';
 import { DEFAULT_POLICY_SET, LEGACY_30D_POLICY_SET } from '../types';
+import { addWorkingDaysIfPositive } from '../dates';
 import { finding } from './rule-types';
 import type { ScoringRule } from './rule-types';
 import type { DerivedMetrics, Finding } from '../types';
@@ -89,13 +90,17 @@ export function makeTtmCnttRule(variant: TtmCnttVariant): ScoringRule {
       const target = derived.cnttTargetDate;
       if (!target || !derived.cnttFromDate) return [];
       const evidence = cnttEvidence(derived);
-      if (!facts.r4gDate) {
+      // "Epic extra day(s)" (REQ-20261130-06): dời ngày kết thúc THỰC TẾ (r4gDate) thêm epicExtraDay ngày
+      // làm việc rồi mới so với Target cũ — Epic chậm ≤ extra vẫn Đạt, quá extra vẫn Fail. Không dời Target.
+      const extra = derived.epicExtraDay;
+      const actualEnd = addWorkingDaysIfPositive(facts.r4gDate, extra, ctx.holidays);
+      if (!actualEnd) {
         return ctx.asOf > target ? [finding('CNTT_FAIL', `Đã quá Target TTM-CNTT (QLDA) ${target} mà chưa có R4G Date.`, evidence)] : [];
       }
       const findings: Finding[] = [];
-      if (facts.r4gDate > target) {
-        findings.push(finding('CNTT_FAIL', `R4G Date ${facts.r4gDate} muộn hơn Target TTM-CNTT (QLDA) ${target}.`, evidence));
-      } else if (facts.r4gDate <= ctx.asOf) {
+      if (actualEnd > target) {
+        findings.push(finding('CNTT_FAIL', `R4G Date ${facts.r4gDate}${extra > 0 ? ` (+${extra})` : ''} muộn hơn Target TTM-CNTT (QLDA) ${target}.`, evidence));
+      } else if (facts.r4gDate && facts.r4gDate <= ctx.asOf) {
         // On time and already reached → Đạt. A status still below R4GOLIVE doesn't take the pass away
         // (decision 2026-10-01); it adds the "Sai Status" recommendation next to it. A future-dated
         // R4G Date gets neither until asOf reaches it — and only gets here with R8 / R10 switched off:

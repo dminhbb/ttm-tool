@@ -27,27 +27,55 @@ ALTER TABLE ttm_policy_configs ADD CONSTRAINT ttm_policy_configs_epic_complexity
   ));
 
 -- Recompute issues.epic_complexity_type from request_type + requirement_level for every non-null row,
--- matching computeEpicComplexity (normalize = lower + trim). CT is the default for missing/unknown
--- request types; a non-CT type at Lv12 is kept (the "Phân loại sai Epic" group, so R6 can flag it).
-UPDATE issues
+-- matching computeEpicComplexity (normalize = strip diacritics + lower + trim — SỬA LẠI 2026-11-30
+-- REQ-20261130-01: bản trước dùng lower(trim(request_type)) nhưng lower() không hạ chữ hoa có dấu tiếng
+-- Việt ở locale C/POSIX; nay dùng regexp_replace bỏ dấu + lower ASCII, đúng trên mọi locale). CT is the
+-- default for missing/unknown request types; a non-CT type at Lv12 is kept (the "Phân loại sai Epic"
+-- group, so R6 can flag it).
+WITH base AS (
+  SELECT id, request_type, requirement_level
+  FROM issues
+  WHERE epic_complexity_type IS NOT NULL
+),
+stripped AS (
+  SELECT id, requirement_level,
+    lower(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(
+      request_type,
+      '[áàảãạăắằẳẵặâấầẩẫậÁÀẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬ]', 'a', 'g'),
+      '[éèẻẽẹêếềểễệÉÈẺẼẸÊẾỀỂỄỆ]', 'e', 'g'),
+      '[íìỉĩịÍÌỈĨỊ]', 'i', 'g'),
+      '[óòỏõọôốồổỗộơờớởỡợÓÒỎÕỌÔỐỒỔỖỘƠỜỚỞỠỢ]', 'o', 'g'),
+      '[úùủũụưừứửữựÚÙỦŨỤƯỪỨỬỮỰ]', 'u', 'g'),
+      '[ýỳỷỹỵÝỲỶỸỴ]', 'y', 'g'),
+      '[đĐ]', 'd', 'g')
+    ) AS rt_stripped
+  FROM base
+),
+normalized AS (
+  SELECT id, requirement_level,
+    btrim(regexp_replace(rt_stripped, '\s+', ' ', 'g')) AS type_n
+  FROM stripped
+)
+UPDATE issues AS i
 SET epic_complexity_type =
       CASE
-        WHEN (lower(trim(request_type)) IN ('', 'none') OR lower(trim(request_type)) IS NULL) THEN
-          CASE WHEN (requirement_level IN ('3', '4')) THEN 'CT-Lv34' ELSE 'CT-Lv12' END
-        WHEN lower(trim(request_type)) = 'cải tiến' THEN
-          CASE WHEN (requirement_level IN ('3', '4')) THEN 'CT-Lv34' ELSE 'CT-Lv12' END
-        WHEN lower(trim(request_type)) = 'tính năng mới' THEN
-          CASE WHEN (requirement_level IN ('3', '4')) THEN 'TNM-Lv34' ELSE 'TNM-Lv12' END
-        WHEN lower(trim(request_type)) = 'sản phẩm' THEN
-          CASE WHEN (requirement_level IN ('3', '4')) THEN 'SP-Lv34' ELSE 'SP-Lv12' END
-        WHEN lower(trim(request_type)) = 'hệ thống mới' THEN
-          CASE WHEN (requirement_level IN ('3', '4')) THEN 'HTM-Lv34' ELSE 'HTM-Lv12' END
-        WHEN lower(trim(request_type)) = 'quy trình' THEN
-          CASE WHEN (requirement_level IN ('3', '4')) THEN 'QT-Lv34' ELSE 'QT-Lv12' END
-        WHEN lower(trim(request_type)) = 'dịch vụ' THEN
-          CASE WHEN (requirement_level IN ('3', '4')) THEN 'DV-Lv34' ELSE 'DV-Lv12' END
-        WHEN lower(trim(request_type)) = 'giải pháp nền tảng' THEN
-          CASE WHEN (requirement_level IN ('3', '4')) THEN 'GPNT-Lv34' ELSE 'GPNT-Lv12' END
+        WHEN (b.type_n IN ('', 'none')) THEN
+          CASE WHEN (i.requirement_level IN ('3', '4')) THEN 'CT-Lv34' ELSE 'CT-Lv12' END
+        WHEN b.type_n = 'cai tien' THEN
+          CASE WHEN (i.requirement_level IN ('3', '4')) THEN 'CT-Lv34' ELSE 'CT-Lv12' END
+        WHEN b.type_n = 'tinh nang moi' THEN
+          CASE WHEN (i.requirement_level IN ('3', '4')) THEN 'TNM-Lv34' ELSE 'TNM-Lv12' END
+        WHEN b.type_n = 'san pham' THEN
+          CASE WHEN (i.requirement_level IN ('3', '4')) THEN 'SP-Lv34' ELSE 'SP-Lv12' END
+        WHEN b.type_n = 'he thong moi' THEN
+          CASE WHEN (i.requirement_level IN ('3', '4')) THEN 'HTM-Lv34' ELSE 'HTM-Lv12' END
+        WHEN b.type_n = 'quy trinh' THEN
+          CASE WHEN (i.requirement_level IN ('3', '4')) THEN 'QT-Lv34' ELSE 'QT-Lv12' END
+        WHEN b.type_n = 'dich vu' THEN
+          CASE WHEN (i.requirement_level IN ('3', '4')) THEN 'DV-Lv34' ELSE 'DV-Lv12' END
+        WHEN b.type_n = 'giai phap nen tang' THEN
+          CASE WHEN (i.requirement_level IN ('3', '4')) THEN 'GPNT-Lv34' ELSE 'GPNT-Lv12' END
         ELSE 'CT-Lv12'
       END
-WHERE epic_complexity_type IS NOT NULL;
+FROM normalized AS b
+WHERE i.id = b.id;

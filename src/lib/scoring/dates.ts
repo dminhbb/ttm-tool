@@ -63,3 +63,13 @@ export function diffWorkingDays(from: IsoDate, to: IsoDate, holidays: ScoringHol
 export function nextDay(date: IsoDate): IsoDate {
   return fromDayNumber(toDayNumber(date) + 1);
 }
+
+/**
+ * "Epic extra day(s)" (REQ-20261130-06): cộng `extraDays` ngày LÀM VIỆC vào `date` nếu `date` khác null
+ * và `extraDays > 0`; ngược lại trả `date` nguyên vẹn. Dùng để dời ngày kết thúc THỰC TẾ (r4gDate /
+ * e2eEndDate) trước khi so với Target cũ trong đánh giá pass/fail TTM-CNTT & TTM-E2E — KHÔNG dời Target.
+ */
+export function addWorkingDaysIfPositive(date: IsoDate | null, extraDays: number, holidays: ScoringHolidays): IsoDate | null {
+  if (!date || extraDays <= 0) return date;
+  return addWorkingDays(date, extraDays, holidays);
+}

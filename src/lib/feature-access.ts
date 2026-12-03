@@ -18,6 +18,7 @@ const PAGE_FEATURES: readonly { featureKey: string; path: string; prefix?: boole
   { path: '/reports', featureKey: 'epic_reports' },
   { path: '/news-letter', featureKey: 'news_letter', prefix: true },
   { path: '/ttm-calculator', featureKey: 'ttm_calculator' },
+  { path: '/goc-pet', featureKey: 'game_pet' },
   { path: '/visit-stats', featureKey: 'visit_counter' },
   { path: '/docs/product', featureKey: 'product_docs' },
   { path: '/docs/product-guide.html', featureKey: 'product_docs' },
@@ -44,6 +45,7 @@ const API_FEATURES: readonly { featureKey: string; prefix: string }[] = [
   { prefix: '/api/news-letter', featureKey: 'news_letter' },
   { prefix: '/api/rule-groups', featureKey: 'rule_management' },
   { prefix: '/api/docs/product-guide', featureKey: 'product_docs' },
+  { prefix: '/api/game', featureKey: 'game_pet' },
 ];
 
 /**

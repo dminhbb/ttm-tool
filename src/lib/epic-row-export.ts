@@ -148,7 +148,9 @@ export function exportRowFields(row: EpicAlertRowExport, viewIssueBaseUrl: strin
   return {
     duAn: row.projectName || row.projectKey,
     epicKey: row.epicKey,
-    epicKeyLink: viewIssueBaseUrl ? `${viewIssueBaseUrl}${row.epicKey}` : '',
+    // Normalise a trailing "/" so a config value like ".../browse/" and ".../browse" both yield a valid
+    // ".../browseMO-123" link in the downloaded XLSX/PDF (the config may or may not end with a slash).
+    epicKeyLink: viewIssueBaseUrl ? `${viewIssueBaseUrl.replace(/\/+$/, '')}/${row.epicKey}` : '',
     epicSummary: row.epicName,
     loaiEpic: row.epicType ? (EPIC_COMPLEXITY_LABELS[row.epicType] ?? row.epicType) : '',
     pmSm: row.ownerName,
@@ -214,6 +216,8 @@ export interface FullModeFilterOptions {
   ruleGroupFilters: readonly string[];
   search: string;
   markFilter: MarkFilterValue | null;
+  /** "Epic đã chuyển type" (REQ-20261202-10 follow-up): true → keep only Epics with new_epic_type set. */
+  retyped?: boolean;
   markedPmSmFilters: readonly string[];
   viewerOwnerName: string;
   /** True → keep hidden Epics (matches the screen's indexRows call with ignoreHidden=true). */
@@ -235,6 +239,7 @@ export function filterFullModeRows(rows: readonly EpicAlertRowPhased[], options:
     && (options.requestingUnitFilters.length === 0 || (row.requestingUnit !== null && options.requestingUnitFilters.includes(row.requestingUnit)))
     && (options.ruleGroupFilters.length === 0 || (Boolean(row.ruleGroupName) && options.ruleGroupFilters.includes(row.ruleGroupName!)))
     && (!normalizedSearch || row.epicKey.toLocaleLowerCase('vi-VN').includes(normalizedSearch) || row.epicName.toLocaleLowerCase('vi-VN').includes(normalizedSearch))
+    && (!options.retyped || Boolean(row.newEpicType))
     && matchesMarkFilter(row, options.markFilter, options.markedPmSmFilters, options.viewerOwnerName, options.ignoreHidden ?? false),
   );
 }

@@ -29,6 +29,17 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    // "Góc Pet" game rules are pure too: "today" is always passed in, so day close / catch-up is testable
+    // and idempotent (REQ-20261201-01, brd/17-game-pet.md BR-10).
+    files: ["src/modules/game/domain/**/*.ts"],
+    rules: {
+      "no-restricted-syntax": ["error",
+        { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: "Game domain is pure — pass today in instead of reading the system clock." },
+        { selector: "CallExpression[callee.object.name='Date'][callee.property.name='now']", message: "Game domain is pure — pass today in instead of reading the system clock." },
+      ],
+    },
+  },
+  {
     files: ["src/modules/**/domain/**/*.ts"],
     rules: {
       "no-restricted-imports": ["error", {

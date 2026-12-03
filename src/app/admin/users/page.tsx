@@ -22,7 +22,7 @@ import { ProjectComponentFields } from '@/components/users/ProjectComponentField
 import { UserViewGrantsFields } from '@/components/users/UserViewGrantsFields';
 import { roleUsesViewGrants, type UserViewGrantsDetail } from '@/lib/user-view-grants';
 import { canGrantRole, USER_ROLES } from '@/lib/auth-types';
-import { generateCompliantPassword, PASSWORD_MIN_LENGTH, PASSWORD_REQUIREMENTS_GUIDE, validatePassword } from '@/lib/password-rules';
+import { generateCompliantPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PASSWORD_REQUIREMENTS_GUIDE, validatePassword } from '@/lib/password-rules';
 import { fuzzyIncludes } from '@/lib/fuzzy-search';
 import { extractUsername } from '@/lib/username';
 import { compareValues, useSortableList } from '@/lib/use-sortable-list';
@@ -365,7 +365,7 @@ export default function UsersPage() {
       </section>
       </div>
     </div>}</Modal>
-    <Modal isOpen={resetTickets.length > 0} onClose={() => setResetTickets([])} title="Cấp lại mật khẩu" footer={<><Button onClick={() => { setBulkDelete({ ids: resetTickets.map((ticket) => ticket.id), type: 'tickets' }); setResetTickets([]); }} variant="danger">Xóa yêu cầu</Button><Button onClick={() => setPassword(randomPassword())} variant="outline">Tạo ngẫu nhiên</Button><Button onClick={reset}>Lưu</Button></>}><div className="flex flex-col gap-4"><p className="text-fb-text-secondary">Mật khẩu mới sẽ áp dụng cho {resetTickets.length} user đã chọn.</p><p className="text-xs font-medium text-fb-blue">Quy tắc mật khẩu: {PASSWORD_REQUIREMENTS_GUIDE}</p><Input label="Mật khẩu mới" onChange={(event) => setPassword(event.target.value)} value={password} /></div></Modal>
+    <Modal isOpen={resetTickets.length > 0} onClose={() => setResetTickets([])} title="Cấp lại mật khẩu" footer={<><Button onClick={() => { setBulkDelete({ ids: resetTickets.map((ticket) => ticket.id), type: 'tickets' }); setResetTickets([]); }} variant="danger">Xóa yêu cầu</Button><Button onClick={() => setPassword(randomPassword())} variant="outline">Tạo ngẫu nhiên</Button><Button onClick={reset}>Lưu</Button></>}><div className="flex flex-col gap-4"><p className="text-fb-text-secondary">Mật khẩu mới sẽ áp dụng cho {resetTickets.length} user đã chọn.</p><p className="text-xs font-medium text-fb-blue">Quy tắc mật khẩu: {PASSWORD_REQUIREMENTS_GUIDE}</p><Input label="Mật khẩu mới" maxLength={PASSWORD_MAX_LENGTH} onChange={(event) => setPassword(event.target.value)} value={password} /></div></Modal>
     <ConfirmDialog confirmLabel="Xóa user" description={`Bạn có chắc muốn xóa user ${deleting ? extractUsername(deleting.email) : ''}?`} isOpen={deleting !== null} onClose={() => setDeleting(null)} onConfirm={remove} steps={1} title="Xóa user" />
     <ConfirmDialog confirmLabel="Xóa" description={`Bạn có chắc muốn xóa ${bulkDelete?.ids.length ?? 0} ${bulkDelete?.type === 'tickets' ? 'yêu cầu cấp lại mật khẩu' : 'yêu cầu đăng ký mới'} đã chọn?`} isOpen={bulkDelete !== null} onClose={() => setBulkDelete(null)} onConfirm={deleteSelected} steps={1} title="Xóa các mục đã chọn" />
   </div>;
@@ -455,7 +455,7 @@ function UserIdentityFields({ domains, onChange, user, withPassword = false }: {
   return <>
     <Input helperText="Nhập username (tự động gắn @mbbank.com.vn) hoặc email đầy đủ; username phải là duy nhất." label="Username / Email" onChange={(event) => onChange({ ...user, email: event.target.value })} required type="text" value={user.email} />
     <Input label="Họ tên" onChange={(event) => onChange({ ...user, fullName: event.target.value })} required value={user.fullName} />
-    {withPassword && <Input helperText={PASSWORD_REQUIREMENTS_GUIDE} label="Mật khẩu" minLength={PASSWORD_MIN_LENGTH} onChange={(event) => onChange({ ...user, password: event.target.value })} required type="password" value={user.password ?? ''} />}
+    {withPassword && <Input helperText={PASSWORD_REQUIREMENTS_GUIDE} label="Mật khẩu" maxLength={PASSWORD_MAX_LENGTH} minLength={PASSWORD_MIN_LENGTH} onChange={(event) => onChange({ ...user, password: event.target.value })} required type="password" value={user.password ?? ''} />}
     <MultiSelect helperText={user.isActive ? 'User active phải có ít nhất một Domain.' : 'User inactive có thể chưa được gán Domain.'} label="Domain" onChange={(domainIds) => onChange({ ...user, domainIds: domainIds.map(Number) })} options={domains} placeholder="Chọn Domain" required={user.isActive} value={user.domainIds.map(String)} />
   </>;
 }

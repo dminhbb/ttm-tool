@@ -7,6 +7,8 @@ describe('feature-access — Ma trận phân quyền blocks the page (2026-10-05
   it('maps every gated page, exact or by prefix, and never confuses look-alike paths', () => {
     assert.equal(pageFeatureKey('/ttm-dashboard-2'), 'ttm_dashboard_2');
     assert.equal(pageFeatureKey('/epic-alerts-15'), 'epic_alerts_15');
+    // "Góc Pet" (REQ-20261203-04): page + its Game Center API both gated by the 'game_pet' matrix feature.
+    assert.equal(pageFeatureKey('/goc-pet'), 'game_pet');
     // Màn hình đã gỡ (2026-10-11): chỉ còn redirect ở next.config.ts, không còn gắn feature.
     assert.equal(pageFeatureKey('/dashboard-new'), null);
     assert.equal(pageFeatureKey('/epic-alerts'), null);
@@ -26,6 +28,10 @@ describe('feature-access — Ma trận phân quyền blocks the page (2026-10-05
     assert.equal(apiFeatureKey('/api/reports'), 'epic_reports');
     assert.equal(apiFeatureKey('/api/epic-alerts-15'), null); // shared by several screens
     assert.equal(apiFeatureKey('/api/projects'), null);
+    // Game Center APIs are page-exclusive to /goc-pet (REQ-20261203-04).
+    assert.equal(apiFeatureKey('/api/game'), 'game_pet');
+    assert.equal(apiFeatureKey('/api/game/state'), 'game_pet');
+    assert.equal(apiFeatureKey('/api/game/zoo'), 'game_pet');
   });
 
   it('falls back to the first landing page still allowed, never the denied page itself, else /no-access', () => {

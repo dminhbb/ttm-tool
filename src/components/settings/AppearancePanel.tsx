@@ -9,7 +9,6 @@ import { useThemeChoice } from '@/lib/use-theme-choice';
 const OPTIONS: { id: ThemeChoice; label: string; swatch: string[] }[] = [
   // Swatch = [nền trang, màu nhấn, màu chữ chính] của chính brand đó.
   { id: 'ias', label: 'IAS theme', swatch: ['#f4f6fa', '#141ed2', '#14142a'] },
-  { id: 'mb', label: 'MB Theme', swatch: ['var(--mb-swatch-surface)', 'var(--mb-swatch-navy)', 'var(--mb-swatch-navy-dark)'] },
   { id: 'wise', label: 'Lime theme', swatch: ['#e8ebe6', '#9fe870', '#0e0f0c'] },
   { id: 'legacy', label: 'Navy theme', swatch: ['#e9ecef', '#0284c7', '#0f172a'] },
   { id: 'pink', label: 'Pink theme', swatch: ['#dedcdd', '#80526c', '#5c2545'] },

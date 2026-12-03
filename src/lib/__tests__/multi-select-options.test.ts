@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { arrangeChoices } from '../multi-select-options';
+import { VALID_EPIC_COMPLEXITIES_LIST } from '../epic-complexity';
+import { EPIC_COMPLEXITY_TYPES } from '../status-alert-rule-types';
 import { ALERT_FILTER_SELECT_OPTIONS, matchesAlertFilter } from '../epic-row-verdicts';
 
 const choices = ['Zeta', 'đạt', 'Beta', 'Alpha 10', 'Alpha 2'].map((label) => ({ label, value: label.toUpperCase() }));
@@ -21,6 +23,20 @@ describe('dropdown dùng chung — tìm kiếm, A-Z, pinned items', () => {
   it('tìm không phân biệt hoa/thường và dấu, áp cho cả hai nhóm', () => {
     const arranged = arrangeChoices(choices, { query: 'dat', pinnedValues: ['ZETA'] });
     assert.deepEqual([labels(arranged.pinned), labels(arranged.others)], [[], ['đạt']]);
+  });
+});
+
+describe('"Loại Epic" dropdown — pinned = 9 tổ hợp hợp lệ, others = 5 "Phân loại sai Epic", mỗi nhóm A-Z', () => {
+  const epicChoices = EPIC_COMPLEXITY_TYPES.map((code) => ({ label: code, value: code }));
+  const arranged = arrangeChoices(epicChoices, { sort: true, pinnedValues: VALID_EPIC_COMPLEXITIES_LIST });
+  const az = (list: string[]) => [...list].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true, sensitivity: 'base' }));
+
+  it('pinned là đủ 9 tổ hợp hợp lệ (A-Z), others là 5 tổ hợp "Phân loại sai Epic" (A-Z)', () => {
+    assert.deepEqual(labels(arranged.pinned), az([...VALID_EPIC_COMPLEXITIES_LIST]));
+    assert.deepEqual(labels(arranged.others), az(['DV-Lv12', 'GPNT-Lv12', 'HTM-Lv12', 'QT-Lv12', 'SP-Lv12']));
+    // 14 = 9 + 5, không trùng lặp giữa hai nhóm.
+    assert.equal(arranged.pinned.length + arranged.others.length, EPIC_COMPLEXITY_TYPES.length);
+    assert.equal(new Set([...arranged.pinned, ...arranged.others].map((c) => c.value)).size, EPIC_COMPLEXITY_TYPES.length);
   });
 });
 

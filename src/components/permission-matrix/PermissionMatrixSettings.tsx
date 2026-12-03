@@ -1,16 +1,19 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { FloppyDisk } from '@phosphor-icons/react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { CaretRight, FloppyDisk } from '@phosphor-icons/react';
 import { Alert } from '@/components/ui/Alert';
 import { showToast } from '@/components/ui/Toast';
 import { Button } from '@/components/ui/Button';
 import { Card, CardBody, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Table, TableContainer, TBody, TD, TH, THead, TR } from '@/components/ui/Table';
 import { TableSkeleton } from '@/components/ui/Skeleton';
+import { cn } from '@/lib/utils';
 import type { UserRole } from '@/lib/auth-types';
 import { PERMISSION_MATRIX_CHANGED_EVENT } from '@/lib/permission-matrix-types';
 import type { PermissionFeature, PermissionMatrix, RoleFeaturePermission } from '@/lib/permission-matrix-types';
+import { partitionFeatures, PERMISSION_MATRIX_TREE } from '@/lib/permission-matrix-tree';
+import type { PermissionMatrixTreeNode } from '@/lib/permission-matrix-tree';
 
 interface Notice { text: string; type: 'error' | 'success'; }
 
@@ -28,6 +31,12 @@ const ACTIONS: { key: keyof Pick<RoleFeaturePermission, 'canView' | 'canAdd' | '
   { key: 'canDelete', label: 'Xóa' },
 ];
 
+/** Key định danh một node trong cây để track trạng thái mở/đóng (theo đường dẫn nhãn). */
+function treeNodeKey(nodes: PermissionMatrixTreeNode[], node: PermissionMatrixTreeNode): string {
+  const index = nodes.indexOf(node);
+  return `${node.label}::${index}`;
+}
+
 const readError = (value: unknown, fallback: string) =>
   typeof value === 'object' && value !== null && 'error' in value && typeof value.error === 'string' ? value.error : fallback;
 
@@ -42,6 +51,8 @@ export function PermissionMatrixSettings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
+  // Mặc định mở hết cây để hiển thị toàn bộ ma trận tương ứng từng module; admin có thể thu gọn.
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
   const load = async () => {
     setLoading(true);
@@ -106,8 +117,39 @@ export function PermissionMatrixSettings() {
     }
   };
 
-  const adminFeatures = useMemo(() => features.filter((feature) => feature.category === 'ADMIN'), [features]);
-  const viewOnlyFeatures = useMemo(() => features.filter((feature) => feature.category === 'VIEW_ONLY'), [features]);
+  // Map featureKey → feature (để lấy category và featureName khi render lá).
+  const featureByKey = useMemo(() => new Map(features.map((feature) => [feature.featureKey, feature])), [features]);
+
+  // Feature DB không nằm trong registry → gom vào nhóm "Khác" (bảo hiểm, không bao giờ mất khỏi màn hình).
+  const { tree, orphans } = useMemo(
+    () => partitionFeatures(features, PERMISSION_MATRIX_TREE),
+    [features],
+  );
+
+  const expandAll = () => setCollapsed(new Set());
+  const collapseAll = () => {
+    const all: string[] = [];
+    const walk = (nodes: PermissionMatrixTreeNode[]) => nodes.forEach((node) => {
+      if (node.children && node.children.length > 0) {
+        all.push(treeNodeKey(nodes, node));
+        walk(node.children);
+      }
+    });
+    walk(tree);
+    setCollapsed(new Set(all));
+  };
+
+  const toggleGroup = (nodes: PermissionMatrixTreeNode[], node: PermissionMatrixTreeNode) => {
+    const key = treeNodeKey(nodes, node);
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  };
+
+  const isCollapsed = (nodes: PermissionMatrixTreeNode[], node: PermissionMatrixTreeNode): boolean =>
+    collapsed.has(treeNodeKey(nodes, node));
 
   const renderCell = (feature: PermissionFeature, role: UserRole, action: (typeof ACTIONS)[number]['key']) => {
     if (feature.category === 'VIEW_ONLY' && action !== 'canView') return <span className="text-fb-text-placeholder">—</span>;
@@ -123,10 +165,66 @@ export function PermissionMatrixSettings() {
     );
   };
 
-  const renderSection = (title: string, description: string, rows: PermissionFeature[]) => rows.length === 0 ? null : (
-    <div>
-      <p className="mb-2 text-sm font-bold text-fb-text-primary">{title}</p>
-      <p className="mb-3 text-xs text-fb-text-secondary">{description}</p>
+  const renderMatrixCells = (feature: PermissionFeature | null) => (
+    MATRIX_ROLES.map((role) => ACTIONS.map((action, index) => (
+      <TD key={`${role}-${action.key}`} className={cn('text-center', index === 0 && 'border-l border-fb-border')}>
+        {feature ? renderCell(feature, role, action.key) : <span className="text-fb-text-placeholder">—</span>}
+      </TD>
+    )))
+  );
+
+  /** Render đệ quy cây thư mục thành các hàng của bảng. `depth` dùng cho thụt lề. */
+  const renderTreeRows = (nodes: PermissionMatrixTreeNode[], depth: number): ReactNode[] => nodes.flatMap((node) => {
+    const key = treeNodeKey(nodes, node);
+    const group = node.children && node.children.length > 0;
+    const feature = node.featureKey ? featureByKey.get(node.featureKey) : undefined;
+    const collapsedNode = group && isCollapsed(nodes, node);
+    const indent = { paddingLeft: `${12 + depth * 22}px` };
+
+    const row = (
+      <TR key={`${key}::row`} className={group ? 'bg-fb-surface-muted' : undefined}>
+        <TD className="font-semibold text-fb-text-primary">
+          <div className="flex items-center gap-1.5" style={indent}>
+            {group ? (
+              <button
+                type="button"
+                onClick={() => toggleGroup(nodes, node)}
+                className="flex size-5 items-center justify-center rounded text-fb-text-secondary hover:text-fb-text-primary"
+                aria-label={`${collapsedNode ? 'Mở rộng' : 'Thu gọn'} ${node.label}`}
+              >
+                <CaretRight className={cn('size-4 transition-transform', !collapsedNode && 'rotate-90')} weight="bold" />
+              </button>
+            ) : <span className="inline-block size-5" />}
+            <span>{node.label}</span>
+            {group && collapsedNode && (
+              <span className="text-xs text-fb-text-secondary">({node.children!.length})</span>
+            )}
+            {!group && !feature && (
+              <span className="text-xs text-fb-text-secondary">(chưa có chức năng)</span>
+            )}
+          </div>
+        </TD>
+        {renderMatrixCells(feature ?? null)}
+      </TR>
+    );
+
+    if (!group || collapsedNode) return [row];
+    return [row, ...renderTreeRows(node.children!, depth + 1)];
+  });
+
+  const renderSection = () => {
+    if (features.length === 0) return null;
+    // Thêm nhóm bảo hiểm "Khác" nếu có feature orphan chưa được khai báo trong registry.
+    let effectiveTree = tree;
+    if (orphans.length > 0) {
+      const khac = effectiveTree.find((node) => node.label === 'Khác');
+      if (khac) {
+        effectiveTree = effectiveTree.map((node) => node.label === 'Khác'
+          ? { ...node, children: [...(node.children ?? []), ...orphans.map((orphan) => ({ featureKey: orphan.featureKey, label: orphan.featureName }))] }
+          : node);
+      }
+    }
+    return (
       <TableContainer>
         <Table className="min-w-[1280px]">
           <THead>
@@ -143,19 +241,12 @@ export function PermissionMatrixSettings() {
             </TR>
           </THead>
           <TBody>
-            {rows.map((feature) => (
-              <TR key={feature.featureKey}>
-                <TD className="font-semibold text-fb-text-primary">{feature.featureName}</TD>
-                {MATRIX_ROLES.map((role) => ACTIONS.map((action, index) => (
-                  <TD key={`${role}-${action.key}`} className={`text-center ${index === 0 ? 'border-l border-fb-border' : ''}`}>{renderCell(feature, role, action.key)}</TD>
-                )))}
-              </TR>
-            ))}
+            {renderTreeRows(effectiveTree, 0)}
           </TBody>
         </Table>
       </TableContainer>
-    </div>
-  );
+    );
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -164,17 +255,16 @@ export function PermissionMatrixSettings() {
         <CardHeader>
           <div>
             <CardTitle>Ma trận phân quyền</CardTitle>
-            <p className="mt-1 text-fb-text-secondary">Superadmin luôn có đầy đủ quyền Xem/Thêm/Sửa/Xóa trên các chức năng quản trị; ở khối “Chức năng khác” có thể bỏ quyền Xem của chính Superadmin. Bỏ quyền Xem của một vai trò sẽ ẩn menu của chức năng đó trên thanh điều hướng với vai trò đó; tick lại thì menu hiện trở lại. Các chức năng mới bổ sung sau sẽ được cập nhật vào ma trận theo yêu cầu riêng.</p>
+            <p className="mt-1 text-fb-text-secondary">Ma trận phân quyền được sắp xếp theo từng module như thanh điều hướng bên trái (tới cấp 3). Bấm vào mũi tên cạnh mỗi nhóm để mở/đóng cây con. Superadmin luôn có đầy đủ quyền Xem/Thêm/Sửa/Xóa trên các chức năng quản trị; ở các màn hình theo dõi có thể bỏ quyền Xem của chính Superadmin. Bỏ quyền Xem của một vai trò sẽ ẩn menu của chức năng đó trên thanh điều hướng với vai trò đó; tick lại thì menu hiện trở lại. Các chức năng mới bổ sung sau sẽ được cập nhật vào ma trận theo yêu cầu riêng.</p>
           </div>
-          <Button icon={<FloppyDisk className="size-4" weight="bold" />} isLoading={saving} disabled={!dirty} onClick={() => void save()} size="sm">Lưu ma trận</Button>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" onClick={collapseAll}>Thu gọn tất cả</Button>
+            <Button variant="ghost" size="sm" onClick={expandAll}>Mở rộng tất cả</Button>
+            <Button icon={<FloppyDisk className="size-4" weight="bold" />} isLoading={saving} disabled={!dirty} onClick={() => void save()} size="sm">Lưu ma trận</Button>
+          </div>
         </CardHeader>
-        <CardBody className="flex flex-col gap-6">
-          {loading ? <TableSkeleton rows={6} /> : (
-            <>
-              {renderSection('Chức năng quản trị', 'Cho phép chỉnh sửa từng quyền Xem/Thêm/Sửa/Xóa theo vai trò.', adminFeatures)}
-              {renderSection('Chức năng khác', 'Màn hình theo dõi Epic, popup hướng dẫn và tài liệu sản phẩm — chỉ có quyền Xem.', viewOnlyFeatures)}
-            </>
-          )}
+        <CardBody>
+          {loading ? <TableSkeleton rows={6} /> : renderSection()}
         </CardBody>
       </Card>
     </div>

@@ -22,6 +22,7 @@ import {
 import { cn } from '@/lib/utils';
 import { trackFeatureUsage } from '@/lib/usage-tracking';
 import type { UserRole } from '@/lib/auth-types';
+import { UserAvatar } from '@/components/game/UserAvatar';
 
 type AppearanceTheme = 'dark' | 'light';
 
@@ -44,6 +45,8 @@ interface UserMenuProps {
 interface CurrentUser {
   badgeDesignStyle?: BadgeDesignStyle;
   email: string;
+  /** users.id, for the pet avatar. */
+  id?: number;
   fullName: string;
   mustChangePassword?: boolean;
   role: UserRole;
@@ -104,6 +107,7 @@ export function UserMenu({ expanded, hiddenFeatureKeys }: UserMenuProps) {
           setUser({
             badgeDesignStyle: serverBadgeDesign,
             email: payload.user.email,
+            id: 'id' in payload.user && typeof payload.user.id === 'number' ? payload.user.id : undefined,
             fullName: payload.user.fullName,
             role: payload.user.role as UserRole,
             mustChangePassword,
@@ -285,7 +289,12 @@ export function UserMenu({ expanded, hiddenFeatureKeys }: UserMenuProps) {
         aria-expanded={isMenuOpen}
         aria-haspopup="menu"
       >
-        <Baby className="size-6 shrink-0 text-fb-text-primary" weight="bold" aria-hidden="true" />
+        {/* Góc Pet (REQ-20261201-01): the user's pet replaces the Baby icon when they have one. */}
+        <UserAvatar
+          userId={user?.id}
+          size={28}
+          fallback={<Baby className="size-6 shrink-0 text-fb-text-primary" weight="bold" aria-hidden="true" />}
+        />
         {expanded && (
           <span className="min-w-0">
             <span className="block truncate text-xs font-bold text-fb-text-primary">{user?.fullName || 'Đang tải...'}</span>

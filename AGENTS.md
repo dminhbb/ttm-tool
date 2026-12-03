@@ -84,6 +84,64 @@ blocks any commit that changes app files without also staging an updated `versio
 is the actual enforcement; this section is what tells you *why* and *how* to satisfy it before you
 hit the block.
 
+# Change log (Release Notes)
+
+`change_log` is the table behind the **Release Notes** screen at `/change-log` (owner 2026-12-03,
+viewable by ADMIN and above only). It complements `daily_change_log.md`: the Markdown file is for
+you and the next session to catch up on; `change_log` is what product users see as the release
+notes of each build. **Each row is ONE change item** — `version` (the build stamp from
+`version.json` of the release that shipped it), `change_date` (DATE only), `detail` (a short
+bullet). The `/change-log` page groups rows by `change_date` (one table row per day, each `detail`
+becoming a bullet), so write one row per change item, not one multi-line row.
+
+When you finish a dev session that ships a new version (you just stamped `version.json`), also
+record the release notes into `change_log` — a concise summary of what changed / what's new:
+
+- **If you can reach a database directly** (the app's `DB_CONNECTION` profile works), run SQL like
+  `INSERT INTO change_log (version, change_date, detail) VALUES ('<build>', '<yyyy-mm-dd>', '<một mục thay đổi>');`
+  — one INSERT per change item, using today's date and the new build stamp. Prefer applying it to
+  **both** local and Supabase so the two don't drift.
+- **If the database connection is failing / you cannot reach it** (e.g. the hosted DB is down, or
+  you're offline) — **do not block**: write the INSERT statements into a **migration file**
+  `db/migrations/YYYYMMDD_add_change_log_notes.sql` (+ a matching `.down.sql` that deletes the rows
+  by date), so it can be applied later via the standard `npm run db:migrate:local` +
+  `db:migrate:supabase`. Note it as pending in `docs/traceability/TRACEABILITY.md`. This is the
+  same pattern used for every schema/data change — the migration runner applies both DBs in sync
+  when connectivity returns.
+- Don't double-write the same day's notes: if rows already exist for today's `change_date`, add new
+  rows (one per item) rather than re-inserting everything; never edit/delete earlier days' rows
+  (each date is immutable once shipped).
+- Keep each `detail` short and start it with a REQ reference when one exists, mirroring the
+  `daily_change_log.md` bullets (e.g. `REQ-20261203-09: ...`).
+
+### Standard flow — update `daily_change_log.md` first, then seed `change_log` from it
+
+The reliable way to keep `change_log` in sync is to derive it from `daily_change_log.md`, not to
+write the two side by side. After each build, do this in order:
+
+1. **Write the bullet(s)** into `daily_change_log.md` as usual (see the "Daily change log" section) —
+   make each bullet start with a `**{short title}**` bold header (e.g. `**Chức năng Change log**
+   (`REQ-…`): …`). That bold header becomes the release-note line.
+2. **Read back `daily_change_log.md`** (plus `daily_change_log/archive/` if back-filling history) and
+   **extract the new bullet titles** for the day: for every line starting `- **{content}**`, take the
+   text between the first pair of `**` (strip trailing `.:，,。` whitespace). That is one `change_log`
+   `detail`.
+3. **Seed each extracted title as one row**: `INSERT INTO change_log (version, change_date, detail)
+   VALUES ('<build>', '<yyyy-mm-dd>', '<title>')` — one row per bullet, `change_date` = today, `version`
+   = the new build stamp. Only insert rows for days that don't already have rows (idempotent by date).
+   If a day has multiple builds, group by `(change_date, version)` (two builds on the same day → two
+   rows, one per build).
+4. **If the DB connection is failing** (the app's `DB_CONNECTION` profile can't reach the DB) — **do
+   not block**: write the same INSERT statements into a migration file
+   `db/migrations/YYYYMMDD_add_change_log_notes.sql` (+ `.down.sql` deleting those rows by date), to be
+   run later via `npm run db:migrate:local` + `db:migrate:supabase` when connectivity returns, and note
+   it as **pending** in `docs/traceability/TRACEABILITY.md`. Never lose the notes just because the DB
+   was unreachable.
+
+This exact extraction (per `## YYYY-MM-DD` day, one bullet per `- **title**`) is what seeded the whole
+history on 2026-12-03 (`20261203_seed_change_log_history.sql`), so the Release Notes page matches
+`daily_change_log.md` bullet-for-bullet.
+
 # Daily change log
 
 This project is developed continuously across multiple machines/sessions (see `.env.local` per

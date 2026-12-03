@@ -138,7 +138,7 @@ interface EpicFacts {
   epicKey: string;
   projectKey: string;
   status: string;                     // status Jira gốc
-  complexity: EpicComplexity | null;  // CT-Lv12/CT-Lv34/SP-Lv12/SP-Lv34
+  complexity: EpicComplexity | null;  // 14 mã: 9 hợp lệ (CT/TNM × Lv12/Lv34, HTM/SP/QT/DV/GPNT × Lv34) + 5 "Phân loại sai Epic" (HTM/SP/QT/DV/GPNT × Lv12)
   ideaApprovedDate: IsoDate | null;   // T0
   jiraCreatedAt: IsoDate | null;
   startDate: IsoDate | null;          // T1
@@ -332,7 +332,7 @@ bật/tắt được. Status Cancelled / To Do / In PO / Backlog được miễn
 | `ANOMALY_R3_DATE_OUT_OF_SEQUENCE` (Sai thứ tự ngày) | ALERT | Vi phạm T0 ≤ T1 < R4G ≤ Due (gộp 1 finding) |
 | `ANOMALY_R4_MISSING_REQUEST_TYPE` (Thiếu Phân loại yêu cầu) | ALERT | Thiếu Phân loại yêu cầu |
 | `ANOMALY_R5_MISSING_REQUIREMENT_LEVEL` (Thiếu Requirement Level) | ALERT | Thiếu Requirement Level VÀ ((status > DESIGN và ≠ Pending) HOẶC (Pending và (previous_status rỗng HOẶC ∉ {To Do, In PO}))) (từ 2026-10-11, §25) |
-| `ANOMALY_R6_SP_LEVEL_MISMATCH` (SP nhưng Level thấp) | ALERT | Độ phức tạp SP nhưng Requirement Level 1–2 |
+| `ANOMALY_R6_SP_LEVEL_MISMATCH` (**R6 — Phân loại sai Loại yêu cầu**, 2026-11-23) | ALERT | Loại yêu cầu không phải CT/TNM lại tổ hợp với Level 1–2, tức 1 trong 5 mã "Phân loại sai Epic": HTM-Lv12, SP-Lv12, QT-Lv12, DV-Lv12, GPNT-Lv12 |
 | `ANOMALY_R8_R4G_DATE_BEFORE_R4GOLIVE` (Có R4G Date nhưng chưa R4GOLIVE) | ALERT | Có R4G Date VÀ status < R4GOLIVE (mới 2026-10-04, §16) |
 | `ANOMALY_R9_MISSING_R4G_DATE` (Thiếu R4G Date) | ALERT | status ≥ R4GOLIVE, không Pending, thiếu R4G Date (mới 2026-10-04, §16) |
 

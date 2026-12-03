@@ -5,7 +5,7 @@ import { DEFAULT_THEME_BRAND, readAppliedThemeChoice, type ThemeChoice } from '@
 
 function subscribeToThemeAttributes(callback: () => void): () => void {
   const observer = new MutationObserver(callback);
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-brand', 'data-skin'] });
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-brand'] });
   return () => observer.disconnect();
 }
 

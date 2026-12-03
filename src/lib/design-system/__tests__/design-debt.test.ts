@@ -101,7 +101,8 @@ const BASELINE: Record<MeasureName, { total: number; perFile: Record<string, num
    * nên để làm theo từng màn hình.
    */
   hexLiteral: {
-    total: 128,
+    // 128 + 413 of pet-art-svg.ts (SVG drawing data, see the exception note below).
+    total: 541,
     perFile: {
       // Màu truyền vào SVG phễu/donut dưới dạng prop (fill / lidFill / labelColor).
       'app/ttm-dashboard-2/page.tsx': 36,
@@ -147,6 +148,12 @@ const BASELINE: Record<MeasureName, { total: number; perFile: Record<string, num
       'app/api/mcp/oauth/consent/route.ts': 3,
       'lib/captcha-service.ts': 3,
       'components/ui/TtmBlackListDot.tsx': 1,
+      /* - pet-art-svg (REQ-20261201-01, 2026-12-01): bộ hình 53 loại pet x 5 level port 1:1 từ file mẫu
+           chủ sở hữu đã duyệt ("Bộ pet 12 con giáp_ nhiều loại, 5 level.html"). Màu là DỮ LIỆU HÌNH VẼ
+           trong thuộc tính SVG (fill/stroke), không phải quyết định tạo kiểu UI — token IAS không áp dụng
+           được (var() không resolve trong thuộc tính SVG, và màu lông con vật không đổi theo brand).
+           Phần UI của Góc Pet dùng token (status-*, fb-*) hoặc biến --gp-* trong game.css, không có hex. */
+      'components/game/pet-art-svg.ts': 413,
     },
   },
   rgbLiteral: {

@@ -159,7 +159,9 @@ export default function TtmDashboard2Page() {
   const [showUserModal, setShowUserModal] = useState(false);
   const [viewMode, setViewMode] = useState<'EXECUTIVE' | 'OPERATIONAL'>('EXECUTIVE');
   // Lead view for every user: company-wide numbers by default, 'own' = the viewer's own scope.
-  const [scopeChoice, setScopeChoice] = useState<'lead' | 'own'>('lead');
+  // Default to 'own' ("Của tôi") — the homepage lands on the viewer's own scope; a non-USER role is
+  // flipped back to 'lead' ("Toàn công ty") right after the first payload arrives (REQ-20261203-05).
+  const [scopeChoice, setScopeChoice] = useState<'lead' | 'own'>('own');
   // Header widget "TTM-CNTT (SỚM)" (owner 2026-11-04).
   const { earlyStart: earlyStartActual } = useCompanyTtmIndex();
 
@@ -204,6 +206,11 @@ export default function TtmDashboard2Page() {
       }
       const payload = json as DashboardPayload;
       setData(payload);
+
+      // Homepage default 'Của tôi' is for USER only (REQ-20261203-05); a manager/supervisor lands on
+      // the company-wide 'Toàn công ty' by default, so flip the scope back to 'lead' here — it re-triggers
+      // the [previewUserId, scopeChoice] effect, which re-fetches with ?view=lead for them.
+      if (payload.actor.role !== 'USER') setScopeChoice('lead');
 
       const isAdminOrSupervisor = ['SUPERADMIN', 'ADMIN', 'SUPERVISOR'].includes(payload.actor.role);
       if (payload.leadView?.active) {

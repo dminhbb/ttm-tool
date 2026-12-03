@@ -49,6 +49,7 @@ Nếu các tài liệu cũ còn nhắc tới ngày lịch, logic cũ hoặc tr�
 | `13-epic-15-and-epic-30-management.md` | Quản trị Epic (5 pha, cột NHẬN XÉT dải 1x4 + cột PASS), màn hình Chuẩn hoá dữ liệu (`/data-normalization`) và các màn hình Dashboard; Epic 30 / Epic in PO / Dashboard cũ đã gỡ 11/10/2026 | Khi code màn hình Quản trị Epic / Chuẩn hoá dữ liệu / Dashboard |
 | `14-issue-hierarchy-and-workflows.md` | Cấu trúc phân cấp Issue Jira & quy trình workflow | Khi xử lý dữ liệu issue & cây quan hệ |
 | `15-mcp-sso-and-reports.md` | Báo cáo Epic (`/reports`), MCP Server (AI chatbot), SSO/API Key (SSO Provider) | Khi code màn Báo cáo, tích hợp MCP hoặc SSO |
+| `17-game-pet.md` | Game "Góc Pet": trứng, pet 12 con giáp 5 level, avatar pet, Bảng tin, Tarot (đợt 2). Module `src/modules/game` | Khi sửa Góc Pet, avatar người dùng, heartbeat đếm phút |
 | `16-ttm-indexes.md` | Rule tính toán chi tiết TTM-Index/QA-Index (QLDA/PM), TTM-CNTT, TTM-E2E — tử số/mẫu số, phạm vi dữ liệu, "Phạm vi dữ liệu cho TTM", "Phạm vi rule Sai lệch dữ liệu", khuyến nghị "Thiếu lý do Fail TTM", các trường hợp bị loại khỏi tính toán | Khi cần biết chính xác một chỉ số TTM/QA được tính ra sao, hoặc sửa logic liên quan |
 | `17-pentest-and-performance-testing.md` | Hướng dẫn vận hành thủ công pentest (OWASP ZAP, Nuclei, Burp qua skill pentest) và performance/load test (k6, Autocannon) cho app | Khi cần kiểm thử bảo mật hoặc hiệu năng (chủ động, không tự động) |
 

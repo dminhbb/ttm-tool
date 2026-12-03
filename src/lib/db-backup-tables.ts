@@ -139,6 +139,9 @@ export const SMART_CONFIG_TABLES: readonly string[] = [
 export const SMART_EXCLUDED_TABLES: readonly string[] = [
   'api_keys',
   'auth_sessions',
+  // Release Notes (REQ-20261203-09): each environment's change history is its own — a Smart import
+  // of another env's notes would clobber this env's release log.
+  'change_log',
   'daily_cache_runs',
   'data_snapshot_dates',
   'derived_cache_refresh_lock',
@@ -146,6 +149,11 @@ export const SMART_EXCLUDED_TABLES: readonly string[] = [
   'epic_alert_timeline',
   // 'Epic thay đổi dữ liệu' (2026-11-11): rebuilt from issues by refreshDerivedCaches.
   'epic_field_changes',
+  // "Góc Pet" game (REQ-20261201-01): play data of THIS environment (incl. private daily minutes, BRD BR-09), not config.
+  'game_feed',
+  'game_feed_prefs',
+  'game_player_states',
+  'game_rng_log',
   // Token of the automatic import API (2026-11-13): a secret of THIS environment, like api_keys.
   'import_api_settings',
   'mcp_access_daily_stats',

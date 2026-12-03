@@ -1,4 +1,4 @@
-export type ScreenKey = 'ttm_dashboard_2' | 'epic_alerts' | 'epic_reports' | 'news_letter' | 'data_normalization' | 'ttm_calculator';
+export type ScreenKey = 'ttm_dashboard_2' | 'epic_alerts' | 'epic_reports' | 'news_letter' | 'data_normalization' | 'ttm_calculator' | 'game_pet';
 
 export const SCREEN_NAMES: Record<ScreenKey, string> = {
   ttm_dashboard_2: 'TTM Dashboard 2',
@@ -8,9 +8,11 @@ export const SCREEN_NAMES: Record<ScreenKey, string> = {
   // 2026-11-11: counted like the others (footer counter + charts of "Thống kê truy cập").
   data_normalization: 'Chuẩn hoá dữ liệu',
   ttm_calculator: 'TTM Calculator',
+  // "Góc Pet" (REQ-20261201-01): page /goc-pet in Game Center, counted like the others.
+  game_pet: 'Góc Pet',
 };
 
-export const TRACKED_SCREEN_KEYS: ScreenKey[] = ['ttm_dashboard_2', 'epic_alerts', 'epic_reports', 'news_letter', 'data_normalization', 'ttm_calculator'];
+export const TRACKED_SCREEN_KEYS: ScreenKey[] = ['ttm_dashboard_2', 'epic_alerts', 'epic_reports', 'news_letter', 'data_normalization', 'ttm_calculator', 'game_pet'];
 
 /**
  * How far back (Vietnam calendar days before today, T) the Visit Counter needs per-event detail: the
@@ -101,5 +103,6 @@ export function resolveScreenKeyFromPath(rawPath?: string | null): ScreenKey | n
   if (normalized === '/news-letter' || /^\/news-letter\/\d+$/.test(normalized)) return 'news_letter';
   if (normalized === '/data-normalization') return 'data_normalization';
   if (normalized === '/ttm-calculator') return 'ttm_calculator';
+  if (normalized === '/goc-pet') return 'game_pet';
   return null;
 }

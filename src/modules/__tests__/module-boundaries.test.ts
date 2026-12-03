@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 
 const SRC_ROOT = path.join(process.cwd(), 'src');
 const MODULES_ROOT = path.join(SRC_ROOT, 'modules');
-const MODULE_NAMES = new Set(['iam', 'integration', 'project', 'ttm', 'audit']);
+const MODULE_NAMES = new Set(['iam', 'integration', 'project', 'ttm', 'audit', 'game']);
 
 function sourceFiles(directory: string): string[] {
   if (!existsSync(directory)) return [];

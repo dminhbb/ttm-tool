@@ -48,6 +48,10 @@ export interface EpicAlertRowPhased {
   epicKey: string;
   epicName: string;
   epicType: EpicComplexity | null;
+  /** issues.new_epic_type (REQ-20261202-10) — set when the Epic was converted to CTNB/YCPT on Jira but kept its
+   * key. The Epic column renders "ABC-123 -> CTNB" and the "Epic đã chuyển type" quick filter lists it. Stored as
+   * the free VARCHAR value (an empty string means "not re-typed" to the quick filter), so typed `string | null`. */
+  newEpicType?: string | null;
   hasAlertHistory: boolean;
   /** True when this Epic breaks any "sai lệch dữ liệu" rule — see the ANOMALY_R* badges of the
    * Epic Scoring Service (scoring/rules/data-quality.ts). alertLevel and ttmE2eAlertLevel are forced to 'NONE' whenever this is
@@ -142,6 +146,10 @@ export interface EpicAlertRowPhased {
   ttmE2eActualToDate: string | null;
   ttmE2eElapsedWorkingDays: number | null;
   ttmE2eTargetWorkingDays: number;
+  /** "Epic extra day(s)" (REQ-20261130-06) — issues.epic_extra_day, normalized ≥ 0 (0 = none). Used by
+   * the Quản trị epic list to render "(+N)" beside the actual stripe end / R4GOLIVE date and to force
+   * the FAIL stripe color when an Epic with extra days still fails TTM-CNTT / TTM-E2E. */
+  epicExtraDay: number;
 }
 
 /** The slice of EpicAlertRowPhased that TTM Dashboard (dashboard-new) actually reads — every

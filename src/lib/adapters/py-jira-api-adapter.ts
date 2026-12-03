@@ -6,8 +6,11 @@
  * File format rules:
  * - One issue per row (flat structure, no multi-line values assumed)
  * - All date fields use yyyy-mm-dd (ISO date) format
- * - Column `hierarchy_level` identifies the issue level: "epic" | "story" | "subtask"
- *   Subtasks may have many issue types: BA, Sub-task, Design, KSTĐ, DEV, Sub Test Execution…
+ * - Column `hierarchy_level` identifies the issue level: "epic" | "story" | "subtask",
+ *   plus "ctnb" | "ycpt" — a level-1 row whose Epic was re-typed on Jira (epic-key unchanged);
+ *   they parse like an `epic` row but carry `newEpicType` so the import can update + black-list
+ *   the Epic (REQ-20261202-10). Subtasks may have many issue types: BA, Sub-task, Design, KSTĐ,
+ *   DEV, Sub Test Execution…
  *
  * Column schema by level (only relevant columns are populated per row;
  * columns for other levels are present but empty):
@@ -52,13 +55,82 @@ function splitKeyList(raw: string): string[] {
   return raw.split(/[,;]/).map((key) => key.trim()).filter(Boolean);
 }
 
-/** Normalise hierarchy_level values from the file to a canonical string */
-function normaliseHierarchy(raw: string): 'epic' | 'story' | 'subtask' | 'unknown' {
+/** Normalise hierarchy_level values from the file to a canonical string. `ctnb` / `ycpt` are a
+ * level-1 row whose Epic got re-typed on Jira (epic-key unchanged) — they parse like an `epic` row
+ * but carry `newEpicType` (REQ-20261202-10). */
+function normaliseHierarchy(raw: string): 'epic' | 'story' | 'subtask' | 'ctnb' | 'ycpt' | 'unknown' {
   const val = raw.trim().toLowerCase();
   if (val === 'epic') return 'epic';
+  if (val === 'ctnb') return 'ctnb';
+  if (val === 'ycpt') return 'ycpt';
   if (val === 'story') return 'story';
   if (val === 'subtask' || val === 'sub-task') return 'subtask';
   return 'unknown';
+}
+
+/**
+ * Builds a level-1 (Epic) RawJiraIssue from a Py Jira API row — shared by the `epic`, `ctnb` and
+ * `ycpt` hierarchy levels. `newEpicType` is set only for a re-typed row ('CTNB'/'YCPT'); a normal
+ * `epic` row leaves it undefined. `issueType` stays 'Epic' either way so the hierarchy keeps the
+ * row level 1 (REQ-20261202-10).
+ */
+function buildLevel1Issue(
+  get: (colIdx: number) => string,
+  COL: Record<string, number>,
+  rowNumber: number,
+  extractProjectKey: (primaryKey: string, fallbackKey?: string) => string,
+  newEpicType?: 'CTNB' | 'YCPT',
+): RawJiraIssue {
+  const epicRequestType = get(COL.epic_request_type);
+  const key = get(COL.epic_key);
+  const projectKey = get(COL.project_key) || extractProjectKey(key);
+  return {
+    issueKey: key,
+    issueId: '',                               // Not provided in this format
+    summary: get(COL.epic_name),
+    issueType: 'Epic',
+    status: get(COL.epic_status) || 'N/A', // Use epic_status if present; default to 'N/A' when absent
+    projectKey,
+    projectName: '',
+    components: get(COL.epic_components),
+    assignee: get(COL.epic_assignee),
+    epicLink: '',
+    epicName: get(COL.epic_name),
+    epicStatus: '',
+    epicType: epicRequestType,
+    requirementLevel: get(COL.epic_requirement_level),
+    requestingUnit: get(COL.epic_requesting_unit),
+    ideaApprovedDate: get(COL.epic_idea_approval_date),
+    startDate: get(COL.epic_start_date),
+    dueDate: get(COL.epic_due_date),
+    r4gDate: get(COL.epic_r4g_date),
+    parentId: '',
+    rowNumber,
+    jiraCreatedAt: get(COL.epic_created),
+    jiraUpdatedAt: get(COL.epic_updated),
+    epicStories: splitKeyList(get(COL.epic_stories)),
+    previousStatus: get(COL.epic_previous_status) || undefined,
+    khauBa: get(COL.epic_khau_ba) || undefined,
+    khauCo: get(COL.epic_khau_co) || undefined,
+    khauDev: get(COL.epic_khau_dev) || undefined,
+    khauPmSm: get(COL.epic_khau_pm_sm) || undefined,
+    khauPo: get(COL.epic_khau_po) || undefined,
+    khauPentest: get(COL.epic_khau_pentest) || undefined,
+    khauSa: get(COL.epic_khau_sa) || undefined,
+    khauSitUat: get(COL.epic_khau_sit_uat) || undefined,
+    noteLyDoKhac: get(COL.epic_note_ly_do_khac) || undefined,
+    mainFailDept: get(COL.main_fail_dept) || undefined,
+    ttmApplied: get(COL.ttm_applied) || undefined,
+    exceptTtmPlan: get(COL.except_ttm_plan) || undefined,
+    sourceIssueType: get(COL.epic_issue_type) || undefined,
+    statusChangedAt: get(COL.epic_status_changed_at) || undefined,
+    epicRealStartDate: crawlCellValue(get(COL.epic_real_start_date)),
+    changeId: crawlCellValue(get(COL.change_id)),
+    changeIdAmt: crawlCellValue(get(COL.change_id_amt)),
+    pentestStatus: crawlCellValue(get(COL.epic_pentest_status)),
+    epicExtraDay: crawlCellValue(get(COL.epic_extra_day)),
+    newEpicType,
+  };
 }
 
 /**
@@ -147,6 +219,8 @@ export function parsePyJiraApi(csvText: string): PyJiraApiParseResult {
     change_id: idx('Change_ID'),
     change_id_amt: idx('Change_ID_AMT'),
     epic_pentest_status: idx('epic_pentest_status'),
+    // "Epic extra day(s)" (2026-12-01, REQ-20261130-06): EPIC rows only.
+    epic_extra_day: idx('Epic_Extra_Day'),
 
     // Story columns
     story_key: idx('story_key'),
@@ -192,55 +266,13 @@ export function parsePyJiraApi(csvText: string): PyJiraApiParseResult {
 
     let issue: RawJiraIssue;
 
-    if (level === 'epic') {
-      const epicRequestType = get(COL.epic_request_type);
-      const key = get(COL.epic_key);
-      const projectKey = get(COL.project_key) || extractProjectKey(key);
-      issue = {
-        issueKey: key,
-        issueId: '',                               // Not provided in this format
-        summary: get(COL.epic_name),
-        issueType: 'Epic',
-        status: get(COL.epic_status) || 'N/A', // Use epic_status if present; default to 'N/A' when absent
-        projectKey,
-        projectName: '',
-        components: get(COL.epic_components),
-        assignee: get(COL.epic_assignee),
-        epicLink: '',
-        epicName: get(COL.epic_name),
-        epicStatus: '',
-        epicType: epicRequestType,
-        requirementLevel: get(COL.epic_requirement_level),
-        requestingUnit: get(COL.epic_requesting_unit),
-        ideaApprovedDate: get(COL.epic_idea_approval_date),
-        startDate: get(COL.epic_start_date),
-        dueDate: get(COL.epic_due_date),
-        r4gDate: get(COL.epic_r4g_date),
-        parentId: '',
-        rowNumber: r + 1,
-        jiraCreatedAt: get(COL.epic_created),
-        jiraUpdatedAt: get(COL.epic_updated),
-        epicStories: splitKeyList(get(COL.epic_stories)),
-        previousStatus: get(COL.epic_previous_status) || undefined,
-        khauBa: get(COL.epic_khau_ba) || undefined,
-        khauCo: get(COL.epic_khau_co) || undefined,
-        khauDev: get(COL.epic_khau_dev) || undefined,
-        khauPmSm: get(COL.epic_khau_pm_sm) || undefined,
-        khauPo: get(COL.epic_khau_po) || undefined,
-        khauPentest: get(COL.epic_khau_pentest) || undefined,
-        khauSa: get(COL.epic_khau_sa) || undefined,
-        khauSitUat: get(COL.epic_khau_sit_uat) || undefined,
-        noteLyDoKhac: get(COL.epic_note_ly_do_khac) || undefined,
-        mainFailDept: get(COL.main_fail_dept) || undefined,
-        ttmApplied: get(COL.ttm_applied) || undefined,
-        exceptTtmPlan: get(COL.except_ttm_plan) || undefined,
-        sourceIssueType: get(COL.epic_issue_type) || undefined,
-        statusChangedAt: get(COL.epic_status_changed_at) || undefined,
-        epicRealStartDate: crawlCellValue(get(COL.epic_real_start_date)),
-        changeId: crawlCellValue(get(COL.change_id)),
-        changeIdAmt: crawlCellValue(get(COL.change_id_amt)),
-        pentestStatus: crawlCellValue(get(COL.epic_pentest_status)),
-      };
+    if (level === 'epic' || level === 'ctnb' || level === 'ycpt') {
+      issue = buildLevel1Issue(
+        get, COL, r + 1, extractProjectKey,
+        // A `ctnb`/`ycpt` hierarchy_level is an Epic re-typed on Jira: it keeps issue_type 'Epic'
+        // (so the hierarchy still sees it as level 1) and records the conversion for the importer.
+        level === 'ctnb' ? 'CTNB' : level === 'ycpt' ? 'YCPT' : undefined,
+      );
     } else if (level === 'story') {
       const key = get(COL.story_key);
       const projectKey = get(COL.project_key) || extractProjectKey(key, epicKey);

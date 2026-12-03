@@ -28,6 +28,9 @@ export interface EpicRow {
   ideaApprovedDate: string | null;
   /** issues.jira_created_at — when the Epic was created in the source Jira system, distinct from startDate (T1). */
   jiraCreatedAt: string | null;
+  /** issues.new_epic_type (REQ-20261202-10) — set when the Epic was converted to CTNB/YCPT on Jira but kept its
+   * key. NULL when it's a normal Epic. Used to show "ABC-123 -> CTNB" and the "Epic đã chuyển type" quick filter. */
+  newEpicType: string | null;
   project: string | null;
   r4gDate: string | null;
   /** "Đơn vị yêu cầu" — issues.requesting_unit, epic rows only (Py Jira API adapter). */
@@ -54,6 +57,7 @@ const EPIC_ROW_COLUMNS = `
       issues.requirement_level AS "requirementLevel",
       issues.requesting_unit AS "requestingUnit",
       issues.aggregated_at::text AS "aggregatedAt",
+      issues.new_epic_type AS "newEpicType",
       COALESCE(issues.components, '{}') AS components,
       COALESCE(
         NULLIF(issues.project_key, ''),
@@ -64,7 +68,7 @@ const EPIC_ROW_COLUMNS = `
 `;
 
 /** What counts as "the Epic's data changed" between two dates: everything shown or judged, except the layer it comes from. */
-const CHANGE_COMPARED_FIELDS = ['assignee', 'complexity', 'components', 'dueDate', 'epicName', 'epicType', 'ideaApprovedDate', 'jiraCreatedAt', 'project', 'r4gDate', 'requestingUnit', 'requirementLevel', 'startDate', 'status', 'targetR4gDate'] as const satisfies readonly (keyof EpicRow)[];
+const CHANGE_COMPARED_FIELDS = ['assignee', 'complexity', 'components', 'dueDate', 'epicName', 'epicType', 'ideaApprovedDate', 'jiraCreatedAt', 'newEpicType', 'project', 'r4gDate', 'requestingUnit', 'requirementLevel', 'startDate', 'status', 'targetR4gDate'] as const satisfies readonly (keyof EpicRow)[];
 
 function sameEpicData(a: EpicRow, b: EpicRow): boolean {
   return CHANGE_COMPARED_FIELDS.every((field) => JSON.stringify(a[field]) === JSON.stringify(b[field]));

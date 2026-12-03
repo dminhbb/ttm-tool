@@ -205,7 +205,7 @@ export const BADGES = [
     formula: 'Loại Epic ∈ {HTM-Lv12, SP-Lv12, QT-Lv12, DV-Lv12, GPNT-Lv12}',
   },
   {
-    id: 'ANOMALY_R8_R4G_DATE_BEFORE_R4GOLIVE', axis: 'DATA_QUALITY', group: 'ALERT', label: 'Có R4G Date nhưng chưa R4GOLIVE', precedence: 62, defaultEnabled: true,
+    id: 'ANOMALY_R8_R4G_DATE_BEFORE_R4GOLIVE', axis: 'DATA_QUALITY', group: 'ALERT', label: 'R4G Date sớm', precedence: 62, defaultEnabled: true,
     meaning: 'R8 — Epic đã ghi R4G Date nhưng status chưa lên R4GOLIVE (kể cả Pending — ngang hàng In Progress), dù R4G Date đã tới hay còn ở tương lai: R4G Date là ngày Epic thực tế đạt R4GOLIVE nên không được nhập trước khi status tới đó. Mới từ 04/10/2026; vì là Sai lệch dữ liệu nên Epic không được chấm Đạt / Fail / "Sai Status" trên các trục TTM cho tới khi sửa. Áp dụng cả với status được miễn các rule khác (To Do / In PO / Backlog), chỉ trừ Cancelled. Không áp dụng với Reopened: Epic đã golive (có R4G Date) rồi bị mở lại — R4G Date là lịch sử thật, Epic giữ kết quả TTM của mình. (05/10–08/10/2026 từng miễn R4G Date ở tương lai với lý do "ngày kế hoạch"; đã bỏ từ 08/10/2026.)',
     formula: 'Có R4G Date (kể cả ngày tương lai)  VÀ  (status < R4GOLIVE  HOẶC  status ∈ {To Do, In PO, Backlog})  VÀ  status ∉ {Cancelled, Reopened}',
   },
@@ -220,7 +220,7 @@ export const BADGES = [
     formula: 'R4G Date > asOf  VÀ  (status ≥ R4GOLIVE  HOẶC  status = Reopened)  VÀ  status ≠ Cancelled',
   },
   {
-    id: 'ANOMALY_R11_EXCEPT_PLAN_INVALID', axis: 'DATA_QUALITY', group: 'ALERT', label: 'Kế hoạch ngoại lệ TTM thiếu / sai', precedence: 66, defaultEnabled: true,
+    id: 'ANOMALY_R11_EXCEPT_PLAN_INVALID', axis: 'DATA_QUALITY', group: 'ALERT', label: 'Lỗi Kế hoạch ngoại lệ', precedence: 66, defaultEnabled: true,
     meaning: 'R11 — Epic có TTM-applied = Ngoại lệ (Target TTM-CNTT lấy theo Ngày kế hoạch ngoại lệ) nhưng Ngày kế hoạch (except-TTM-plan) trống, không đọc được thành ngày, trước Start Date hoặc cách Start Date quá 1.100 ngày. Mới từ 26/10/2026: Epic bị Sai lệch dữ liệu nên không được chấm Đạt / Fail và nằm ngoài mẫu số cho tới khi bổ sung.',
     formula: 'TTM-applied = Ngoại lệ  VÀ  (except-TTM-plan trống / không phải ngày / < Start Date / > Start Date + 1.100 ngày)  VÀ  status ∉ {Cancelled, To Do, In PO, Backlog}',
   },

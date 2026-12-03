@@ -38,6 +38,7 @@ interface EpicFactRow {
   epicRealStartDate: string | null;
   changeId: string | null;
   changeIdAmt: string | null;
+  epicExtraDay: number | null;
 }
 
 /**
@@ -82,7 +83,8 @@ export async function loadEpicFacts(asOf: string, options: { epicKeys?: string[]
         issues.except_ttm_plan AS "exceptTtmPlan",
         issues.epic_real_start_date::text AS "epicRealStartDate",
         issues.change_id AS "changeId",
-        issues.change_id_amt AS "changeIdAmt"
+        issues.change_id_amt AS "changeIdAmt",
+        issues.epic_extra_day AS "epicExtraDay"
       FROM issues
       WHERE UPPER(issues.issue_type) IN (${EPIC_ISSUE_TYPES_SQL})
         AND issues.aggregated_at::date <= $1::date
@@ -126,6 +128,7 @@ export async function loadEpicFacts(asOf: string, options: { epicKeys?: string[]
       epicRealStartDate: toIsoDate(row.epicRealStartDate),
       changeId: row.changeId,
       changeIdAmt: row.changeIdAmt,
+      epicExtraDay: row.epicExtraDay,
     };
   });
 }

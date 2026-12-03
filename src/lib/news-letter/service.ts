@@ -20,6 +20,7 @@ import {
   NEWS_LETTER_TITLE_MAX,
   type NewsLetterArticle,
   type NewsLetterArticleInput,
+  type NewsLetterCard,
   type NewsLetterCategory,
   type NewsLetterNeighbour,
   type NewsLetterPage,
@@ -242,6 +243,24 @@ export async function getNewsLetterPageByRef(viewer: NewsLetterViewer, ref: stri
   const id = await articleRefToId(ref);
   if (id === null) throw new NewsLetterError('Không tìm thấy bài viết, hoặc bạn không có quyền xem bài viết này.', 404);
   return getNewsLetterPage(viewer, id);
+}
+
+/** The `limit` newest published articles the viewer may read, as lightweight cards for the Bản tin home
+ * page (owner 2026-12-03). Drafts and menu-hidden ones (for non-SUPERADMIN) are skipped, like the contents;
+ * `content_html` is deliberately not pulled (each article's body can be up to 500 KB). */
+export async function listNewsLetterLatest(viewer: NewsLetterViewer, limit = 3): Promise<NewsLetterCard[]> {
+  const result = await pool.query<NewsLetterCard>(`
+    SELECT a.id, a.title, a.slug, a.summary, c.name AS "categoryName", ${AUTHOR_NAME} AS "authorName",
+      COALESCE(a.first_published_at, a.created_at)::text AS "publishedAt", a.header_image_id::text AS "headerImageId",
+      a.view_count AS "viewCount"
+    FROM news_letter_articles a
+    LEFT JOIN news_letter_categories c ON c.id = a.category_id
+    LEFT JOIN users u ON u.id = a.created_by
+    WHERE ${PUBLISHED_VISIBLE} AND ${MENU_VISIBLE}
+    ORDER BY ${ORDER_KEY} DESC, a.id DESC
+    LIMIT $3
+  `, [viewer.id, viewer.role, Math.min(50, Math.max(1, limit))]);
+  return result.rows;
 }
 
 /** Red dot on the menu entry: a published article the viewer may read, published after their account was created, by

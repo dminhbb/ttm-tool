@@ -135,6 +135,18 @@ describe('"Từ chối import" — planning an import file', () => {
     const plan = planImportAdmission([row({ issueKey: 'YC-1', sourceIssueType: 'YCPT' })], new Map(), SETTINGS, isoDate);
     assert.deepEqual(plan.deniedEpics.map((e) => e.violations.map((v) => v.code)), [['NOT_EPIC_TYPE']]);
   });
+
+  it('REQ-20261202-10: admits a re-typed Epic whose key already exists, denies one that is brand new', () => {
+    const existingKey = row({ issueKey: 'WM-100', newEpicType: 'CTNB' });
+    const newKey = row({ issueKey: 'WM-NEW', newEpicType: 'YCPT' });
+    // Key already in the system → admitted (refreshed + black-listed later).
+    const existing = planImportAdmission([existingKey], new Map(), SETTINGS, isoDate, new Map(), new Set(['WM-100']));
+    assert.deepEqual(existing.deniedEpics, []);
+    assert.ok(existing.admitted.some((r) => r.issueKey === 'WM-100'));
+    // Brand-new key → denied by NOT_EPIC_TYPE, like before the re-type logic existed.
+    const fresh = planImportAdmission([newKey], new Map(), SETTINGS, isoDate, new Map(), new Set(['WM-100']));
+    assert.deepEqual(fresh.deniedEpics.map((e) => [e.epicKey, e.violations.map((v) => v.code)]), [['WM-NEW', ['NOT_EPIC_TYPE']]]);
+  });
 });
 
 describe('Epic key input', () => {

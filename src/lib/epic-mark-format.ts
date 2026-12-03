@@ -33,6 +33,8 @@ export interface EpicCommentEntry {
   id: number;
   isDeleted: boolean;
   isSystem: boolean;
+  /** Author's users.id (absent on old rows without one). Used for the pet avatar (REQ-20261201-01). */
+  userId?: number;
   userName: string;
 }
 

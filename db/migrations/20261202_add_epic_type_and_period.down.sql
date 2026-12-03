@@ -1,0 +1,1 @@
+ALTER TABLE issues DROP COLUMN IF EXISTS new_epic_type, DROP COLUMN IF EXISTS ky_danh_gia;

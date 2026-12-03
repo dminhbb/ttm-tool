@@ -14,6 +14,7 @@ import {
   Rss,
   Broom,
   Browsers,
+  CalendarStar,
   CaretDoubleLeft,
   CaretDoubleRight,
   CaretRight,
@@ -22,11 +23,14 @@ import {
   Database,
   Faders,
   Funnel,
+  GameController,
   GearSix,
   Globe,
   List,
   ListChecks,
+  ListStar,
   Lock,
+  PawPrint,
   Prohibit,
   ShareNetwork,
   Users,
@@ -35,7 +39,6 @@ import {
 } from '@phosphor-icons/react';
 import type { Icon } from '@phosphor-icons/react';
 import { cn } from '@/lib/utils';
-import { useThemeChoice } from '@/lib/use-theme-choice';
 import Image from 'next/image';
 import { NEWS_LETTER_CHANGED_EVENT, NEWS_LETTER_READ_EVENT } from '@/lib/news-letter/types';
 import { useMenuDotRefresh } from '@/lib/use-menu-dot-refresh';
@@ -64,6 +67,13 @@ import { fallbackPathFor, pageFeatureKey } from '@/lib/feature-access';
 import { NEWS_LETTER_PATH, SUSPENDED_PATH, SYSTEM_SUSPENSION_CHANGED_EVENT } from '@/lib/system-suspension';
 import { resolveScreenKeyFromPathname, trackScreenVisit } from '@/lib/visit-counter-client';
 import { EpicQuickSearch } from '@/components/epic-search/EpicQuickSearch';
+import { GameProvider, useGame } from '@/components/game/GameProvider';
+import { PetHeaderWidget } from '@/components/game/PetHeaderWidget';
+import { GameIntroPopup } from '@/components/game/GameIntroPopup';
+import { PetWalk } from '@/components/game/PetWalk';
+
+/** Sidebar key of "Góc Pet": removed from the menu while the game is off. */
+const GAME_NAV_KEY = 'game_pet';
 
 type NavigationModal = 'appConfig' | 'blackListedEpics' | 'systemAdmin';
 
@@ -75,9 +85,16 @@ interface NavigationItem {
   href?: string;
   icon: Icon;
   label: string;
+  /** Pinned submenu item — shown at the top of its submenu (before the A-Z-sorted rest) and given a
+   * darker background than a normal item (owner 2026-12-02, follow-up 2026-12-03: `*` removed). */
+  pinned?: boolean;
   /** Set on entries that open a popup (rendered once by AppShell) instead of navigating. */
   modal?: NavigationModal;
   onClick?: () => void;
+  /** Level-3 submenu (e.g. "Cấu hình module TTM"). When present the entry renders a caret and a
+   * hover flyout to its right; `roles`/`featureKey` of a visible child still gate this entry, and
+   * an entry whose children all disappear is dropped (see visibleNavigationFor). */
+  children?: NavigationItem[];
   /** Omitted = every authenticated role. Matches the permission matrix (see AGENTS.md-adjacent docs). */
   roles?: UserRole[];
 }
@@ -93,6 +110,10 @@ interface NavigationGroup {
 }
 
 type NavigationEntry = NavigationItem | NavigationGroup;
+
+function hasChildren(item: NavigationItem): boolean {
+  return Array.isArray(item.children) && item.children.length > 0;
+}
 
 interface NavigationSection {
   items: NavigationEntry[];
@@ -170,60 +191,105 @@ const SUPERADMIN_OR_SUPERVISOR: UserRole[] = ['SUPERADMIN', 'SUPERVISOR'];
 const SUPERADMIN_ONLY: UserRole[] = ['SUPERADMIN'];
 
 
+/** Level-3 entries of "Cấu hình module TTM" (module TTM). These gathered the former "Admin: Cấu
+ * hình ứng dụng" group plus "Rule Management" (moved from "Quản trị hệ thống"). Roles stay on
+ * each child, so grouping changes nothing about who may open what. "Quản lý User" and "Quản lý
+ * Domain" moved to "Quản trị hệ thống" (owner 2026-12-02); entries are sorted A-Z (keep diacritics). */
+const TTM_MODULE_CONFIG_ITEMS: NavigationItem[] = [
+  { href: '/admin/status-alert-rules', featureKey: 'status_alert_rules', icon: Warning, label: 'Cấu hình cảnh báo', roles: SUPERADMIN_OR_SUPERVISOR },
+  { featureKey: 'general_settings', icon: GearSix, label: 'Cấu hình ứng dụng', modal: 'appConfig', roles: ADMIN_VIEW_ROLES },
+  // "Epic ngoại lệ" (black listed Epics) — SUPERVISOR opens it read-only, like the screens above.
+  { icon: Prohibit, label: 'Epic ngoại lệ', modal: 'blackListedEpics', roles: ADMIN_VIEW_ROLES },
+  { href: '/admin/projects', featureKey: 'projects', icon: ShareNetwork, label: 'Quản lý Dự án', roles: ADMIN_VIEW_ROLES },
+  { href: '/admin/rule-management', featureKey: 'rule_management', icon: ListChecks, label: 'Rule Management', roles: SUPERADMIN_ONLY },
+];
+
 const navigation: NavigationSection[] = [
   {
-    label: 'Giám sát',
+    label: 'Chức năng',
     items: [
       // "Bản tin" (owner 2026-11-06): articles posted by SUPERADMIN, readable per role; red dot = unread article.
       { href: '/news-letter', featureKey: 'news_letter', icon: Rss, label: 'Bản tin' },
-      { href: '/reports', featureKey: 'epic_reports', icon: Bandaids, label: 'Báo cáo Epic (beta 2)' },
-      // Landing page after sign-in, open to every role (permission matrix feature 'ttm_dashboard_2').
-      { href: '/ttm-dashboard-2', featureKey: 'ttm_dashboard_2', icon: Funnel, label: 'TTM dashboard 2' },
-      { href: '/epic-alerts-15', featureKey: 'epic_alerts_15', icon: Browsers, label: 'Quản trị Epic' },
-      // Epics to fix, per "Sai lệch dữ liệu" rule (permission matrix feature 'data_normalization').
-      { href: '/data-normalization', featureKey: 'data_normalization', icon: Broom, label: 'Chuẩn hoá dữ liệu' },
-      // Milestones of an imaginary Epic (permission matrix feature 'ttm_calculator', View for all roles).
-      { href: '/ttm-calculator', featureKey: 'ttm_calculator', icon: Calculator, label: 'TTM Calculator' },
-      // Open to every role (permission matrix feature 'visit_counter' is View for all roles).
-      { href: '/visit-stats', featureKey: 'visit_counter', icon: ChartLineUp, label: 'Thống kê truy cập' },
+      // Module TTM — every TTM screen lives under this group (icon `calendar-star`). Pinned
+      // entries (marked `pinned: true`, given a darker background) stay on top; the rest are
+      // sorted A-Z (owner 2026-12-02).
+      {
+        icon: CalendarStar,
+        label: 'Time to Market tool',
+        items: [
+          // Landing page after sign-in, open to every role (permission matrix feature 'ttm_dashboard_2').
+          { href: '/ttm-dashboard-2', featureKey: 'ttm_dashboard_2', icon: Funnel, label: 'TTM Dashboard 2', pinned: true },
+          { href: '/epic-alerts-15', featureKey: 'epic_alerts_15', icon: Browsers, label: 'Quản trị Epic', pinned: true },
+          // Epics to fix, per "Sai lệch dữ liệu" rule (permission matrix feature 'data_normalization').
+          { href: '/data-normalization', featureKey: 'data_normalization', icon: Broom, label: 'Chuẩn hoá dữ liệu', pinned: true },
+          // Milestones of an imaginary Epic (permission matrix feature 'ttm_calculator', View for all roles).
+          { href: '/ttm-calculator', featureKey: 'ttm_calculator', icon: Calculator, label: 'TTM Calculator', pinned: true },
+          // Level-3 config flyout for the TTM module.
+          { icon: Faders, label: 'Cấu hình module TTM', roles: ADMIN_VIEW_ROLES, children: TTM_MODULE_CONFIG_ITEMS },
+          { href: '/reports', featureKey: 'epic_reports', icon: Bandaids, label: 'Epic Report' },
+        ],
+      },
+
+      // Module PMS — framework only for now; features land later (icon `list-star`).
+      {
+        icon: ListStar,
+        label: 'Project Management',
+        items: [
+          { disabled: true, icon: ShareNetwork, label: 'Danh mục dự án' },
+          { disabled: true, icon: Faders, label: 'Cấu hình module PMS' },
+        ],
+      },
+
+      // Module Game Center — the Góc Pet game lives here (icon `game-controller`). "Game 2" was
+      // removed (owner 2026-12-03) — Góc Pet is the only feature for now.
+      {
+        icon: GameController,
+        label: 'Game Center',
+        items: [
+          // "Góc Pet" game (REQ-20261201-01), its own menu in Game Center. GAME_NAV_KEY is a UI-only key:
+          // hidden while the game is off (GAME_PET_ENABLED); it is not a permission_features row yet.
+          { href: '/goc-pet', featureKey: GAME_NAV_KEY, icon: PawPrint, label: 'Góc Pet' },
+        ],
+      },
     ],
   },
   {
     label: 'Quản trị',
-    // Admin screens are gathered into two popup submenus so the sidebar stays short (a SUPERADMIN
-    // used to get nine separate entries here). Grouping changes nothing about who may open what:
-    // every child keeps the `roles` it had as a flat entry.
+    // Admin/system screens, gathered into popup submenus so the sidebar stays short. Grouping
+    // changes nothing about who may open what: every child keeps the `roles` it had as a flat entry.
     items: [
       {
-        icon: Faders,
-        label: 'Admin: Cấu hình ứng dụng',
-        roles: ADMIN_VIEW_ROLES,
-        items: [
-          { href: '/admin/users', featureKey: 'users', icon: Users, label: 'Quản lý User', roles: ADMIN_VIEW_ROLES },
-          { href: '/admin/projects', featureKey: 'projects', icon: ShareNetwork, label: 'Quản lý Dự án', roles: ADMIN_VIEW_ROLES },
-          { href: '/admin/domains', featureKey: 'domains', icon: Globe, label: 'Quản lý Domain', roles: ADMIN_VIEW_ROLES },
-          { href: '/admin/status-alert-rules', featureKey: 'status_alert_rules', icon: Warning, label: 'Cấu hình cảnh báo', roles: SUPERADMIN_OR_SUPERVISOR },
-          // "Epic ngoại lệ" (black listed Epics) — SUPERVISOR opens it read-only, like the screens above.
-          { icon: Prohibit, label: 'Epic ngoại lệ', modal: 'blackListedEpics', roles: ADMIN_VIEW_ROLES },
-          { featureKey: 'general_settings', icon: GearSix, label: 'Cấu hình ứng dụng', modal: 'appConfig', roles: ADMIN_VIEW_ROLES },
-        ],
-      },
-      {
         icon: GearSix,
-        label: 'SuperAdmin: Quản trị hệ thống',
-        // SUPERVISOR is deliberately excluded (owner decision 2026-10-05): view-only on the Admin
-        // group above, no access at all — not even view — to anything in this one.
-        roles: SUPERADMIN_ONLY,
+        label: 'Quản trị hệ thống',
+        // No group-level `roles` (owner 2026-12-02): the icon shows for every role whenever at
+        // least one of its submenu items is reachable (e.g. a USER with "Thống kê truy cập"). Each
+        // child keeps its own `roles`, so SUPERADMIN-only entries stay locked to SUPERADMIN.
         items: [
-          { href: '/', featureKey: 'data_source', icon: Database, label: 'Nguồn dữ liệu', roles: SUPERADMIN_ONLY },
-          { href: '/admin/database', featureKey: 'database_backup', icon: ClockCounterClockwise, label: 'Sao lưu / Phục hồi dữ liệu', roles: SUPERADMIN_ONLY },
+          { icon: GearSix, label: 'Quản trị hệ thống', modal: 'systemAdmin', roles: SUPERADMIN_ONLY, pinned: true },
           { href: '/admin/permissions', featureKey: 'permission_matrix', icon: Lock, label: 'Ma trận phân quyền', roles: SUPERADMIN_ONLY },
-          { href: '/admin/rule-management', featureKey: 'rule_management', icon: ListChecks, label: 'Rule Management', roles: SUPERADMIN_ONLY },
-          { icon: GearSix, label: 'Quản trị hệ thống', modal: 'systemAdmin', roles: SUPERADMIN_ONLY },
+          { href: '/', featureKey: 'data_source', icon: Database, label: 'Nguồn dữ liệu', roles: SUPERADMIN_ONLY },
+          { href: '/admin/domains', featureKey: 'domains', icon: Globe, label: 'Quản lý Domain', roles: ADMIN_VIEW_ROLES },
+          // Pinned (owner 2026-12-03): "Quản lý User" + "Thống kê truy cập" get the darker pinned
+          // background and sit right after the pinned modal, before the A-Z-sorted rest.
+          { href: '/admin/users', featureKey: 'users', icon: Users, label: 'Quản lý User', roles: ADMIN_VIEW_ROLES, pinned: true },
+          { href: '/admin/database', featureKey: 'database_backup', icon: ClockCounterClockwise, label: 'Sao lưu / Phục hồi dữ liệu', roles: SUPERADMIN_ONLY },
+          // Open to every role (permission matrix feature 'visit_counter' is View for all roles),
+          // now a level-2 entry of "Quản trị hệ thống" rather than a flat entry (owner 2026-12-02).
+          { href: '/visit-stats', featureKey: 'visit_counter', icon: ChartLineUp, label: 'Thống kê truy cập', pinned: true },
         ],
       },
     ],
   },
+];
+
+/** The "pinned left menu icons" strip pinned to the TOP of the left menu (REQ-20261203-06): the few
+ * items the owner wants one click away, mirroring the same entries in their normal submenu (which keep
+ * their own `pinned: true` darker background and are unchanged). Filtered by the same feature/role gates
+ * as the rest of the nav. Kept as a plain array of flat Link entries so SidebarContent renders them like
+ * any other top-level item. */
+const PINNED_QUICK_ITEMS: NavigationItem[] = [
+  { href: '/ttm-dashboard-2', featureKey: 'ttm_dashboard_2', icon: Funnel, label: 'TTM Dashboard 2' },
+  { href: '/epic-alerts-15', featureKey: 'epic_alerts_15', icon: Browsers, label: 'Quản trị Epic' },
 ];
 
 function roleAllowed(roles: UserRole[] | undefined, role: UserRole | null): boolean {
@@ -240,13 +306,22 @@ const NO_HIDDEN_FEATURES: ReadonlySet<string> = new Set();
 function visibleNavigationFor(role: UserRole | null, hiddenFeatureKeys: ReadonlySet<string>, newsLetterOnly = false): NavigationSection[] {
   const itemVisible = (item: NavigationItem) => (!newsLetterOnly || item.href === NEWS_LETTER_PATH)
     && roleAllowed(item.roles, role) && !(item.featureKey && hiddenFeatureKeys.has(item.featureKey));
+  // A level-3 submenu entry ("Cấu hình module TTM") is visible only if at least one of its
+  // children survives the same per-item gating; its own `roles` gates it too. An entry whose
+  // children all disappear is dropped entirely (it is only a navigation wrapper).
+  const pruneChildren = (item: NavigationItem): NavigationItem | null => {
+    if (!hasChildren(item)) return itemVisible(item) ? item : null;
+    const children = item.children!.filter(itemVisible);
+    if (children.length === 0) return null;
+    return itemVisible(item) ? { ...item, children } : null;
+  };
   return navigation
     .map((section) => ({
       ...section,
       items: section.items.flatMap((entry): NavigationEntry[] => {
         if (!isNavigationGroup(entry)) return itemVisible(entry) ? [entry] : [];
         if (!roleAllowed(entry.roles, role)) return [];
-        const items = entry.items.filter(itemVisible);
+        const items = entry.items.map(pruneChildren).filter((item): item is NavigationItem => item !== null);
         return items.length > 0 ? [{ ...entry, items }] : [];
       }),
     }))
@@ -262,15 +337,45 @@ interface NavigationGroupMenuProps {
   cacheRebuildPending: boolean;
 }
 
-/** Gap between the trigger and its popup — wide enough to clear the sidebar's own padding/border. */
-const GROUP_POPUP_GAP = 12;
+/** Gap between the trigger and its popup. Kept at 0 so the submenu panel sits flush against the
+ * menu icon (and the level-3 panel against the level-2 panel) — a gap made the menu vanish when
+ * the pointer crossed it, because the trigger's onMouseLeave fired before the panel's onMouseEnter.
+ * No visual gap is fine because closing is deferred (POPUP_CLOSE_DELAY) while the pointer is between
+ * the two regions. */
+const GROUP_POPUP_GAP = 0;
 const GROUP_POPUP_VIEWPORT_MARGIN = 8;
+/** How long (ms) a submenu panel stays open after the pointer leaves the trigger or panel, so the
+ * pointer can travel from the sidebar item to the panel (or between level-2 and level-3 panels)
+ * without the menu closing mid-way. onMouseEnter of the target panel cancels the pending close. */
+const POPUP_CLOSE_DELAY = 180;
+
+function popupItemClassName(itemActive: boolean, pinned = false): string {
+  return cn(
+    'flex w-full items-center gap-3 rounded-md px-3 py-2 text-left outline-none transition-colors',
+    itemActive
+      ? 'bg-fb-blue-soft text-fb-blue'
+      : pinned
+        ? 'bg-[var(--color-fb-menu-pinned-bg)] text-fb-text-primary hover:bg-fb-control'
+        : 'text-fb-text-primary hover:bg-fb-control',
+  );
+}
+// Font utilities sit on the label, not on the row: globals.css has an unlayered
+// `button { font: inherit }`, which beats Tailwind's layered utilities on a <button> row but not
+// on a <Link> row — that is what made the popup's modal entries look different from its links.
+const labelClassName = 'text-sm font-semibold leading-tight';
 
 function NavigationGroupMenu({ cacheRebuildPending, expanded, group, onNavigate, onOpenModal, pendingUserTicketsCount }: NavigationGroupMenuProps) {
   const pathname = usePathname();
   const buttonRef = React.useRef<HTMLButtonElement>(null);
   const popupRef = React.useRef<HTMLDivElement>(null);
+  const closeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const [open, setOpen] = React.useState(false);
+  // Whether a level-3 flyout child (e.g. "Cấu hình module TTM") is currently open — declared up here
+  // because closeOnOutsideClick (below, in the [open] effect) reads it (bug 2026-12-02).
+  const [childFlyoutOpen, setChildFlyoutOpen] = React.useState(false);
+  // Whether the pointer is currently inside this level-2 panel — a ref so onFlyoutOpenChange can read
+  // the live value without re-subscribing (bug 2026-12-02).
+  const pointerInPanelRef = React.useRef(false);
   const GroupIcon = group.icon;
   const active = group.items.some((item) => !!item.href && pathname === item.href);
   const hasPendingTickets = group.items.some((item) => navItemAlert(item.href, pendingUserTicketsCount, cacheRebuildPending) !== null);
@@ -298,6 +403,11 @@ function NavigationGroupMenu({ cacheRebuildPending, expanded, group, onNavigate,
     const close = () => setOpen(false);
     const closeOnOutsideClick = (event: MouseEvent) => {
       const target = event.target as Node;
+      // The level-3 flyout is a separate portal (outside popupRef), so clicking one of its items
+      // must NOT look like an outside click on this panel — otherwise mousedown closes this panel
+      // (and the flyout with it) before the click's navigation fires, so the item never opens its
+      // page (bug 2026-12-02). Re-subscribing on childFlyoutOpen keeps this closure fresh.
+      if (childFlyoutOpen) return;
       if (!buttonRef.current?.contains(target) && !popupRef.current?.contains(target)) close();
     };
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -313,19 +423,54 @@ function NavigationGroupMenu({ cacheRebuildPending, expanded, group, onNavigate,
       window.removeEventListener('resize', close);
       window.removeEventListener('scroll', close, true);
     };
-  }, [open]);
+  }, [open, childFlyoutOpen]);
 
-  const popupItemClassName = (itemActive: boolean) => cn(
-    'flex w-full items-center gap-3 rounded-md px-3 py-2 text-left outline-none transition-colors',
-    itemActive ? 'bg-fb-blue-soft text-fb-blue' : 'text-fb-text-primary hover:bg-fb-control',
-  );
-  // Font utilities sit on the label, not on the row: globals.css has an unlayered
-  // `button { font: inherit }`, which beats Tailwind's layered utilities on a <button> row but not
-  // on a <Link> row — that is what made the popup's modal entries look different from its links.
-  const labelClassName = 'text-sm font-semibold leading-tight';
+  const openGroup = React.useCallback(() => setOpen(true), []);
+  const scheduleClose = React.useCallback(() => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = setTimeout(() => setOpen(false), POPUP_CLOSE_DELAY);
+  }, []);
+  const cancelClose = React.useCallback(() => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  // A portalled level-3 flyout (e.g. "Cấu hình module TTM") opens to the right of this panel, so
+  // the pointer leaves this panel to reach it. We track whether the flyout is open and whether the
+  // pointer is inside this panel (bug 2026-12-02):
+  //  - while the flyout is open, this panel must stay open when the pointer leaves it into the flyout;
+  //  - when the flyout closes while the pointer is still inside this panel (e.g. the user moves the
+  //    pointer down onto "Epic Report"), this panel must NOT close.
+  const handleMouseLeave = React.useCallback(() => {
+    pointerInPanelRef.current = false;
+    if (childFlyoutOpen) return; // pointer moved into the open level-3 flyout — keep this panel open.
+    scheduleClose();
+  }, [childFlyoutOpen, scheduleClose]);
+  const handlePanelEnter = React.useCallback(() => {
+    pointerInPanelRef.current = true;
+    cancelClose();
+    openGroup();
+  }, [cancelClose, openGroup]);
+  const onFlyoutOpenChange = React.useCallback((open: boolean) => {
+    const wasOpen = childFlyoutOpen;
+    setChildFlyoutOpen(open);
+    if (open) return;
+    // Flyout closed. Only let this panel follow a close that is real (the flyout had been open) AND
+    // the pointer is not inside this panel (so moving onto a sibling item like "Epic Report" keeps
+    // this panel open). Skip the initial mount (open === false) so a freshly hovered group
+    // ("Time to Market tool") doesn't close itself right after opening (bug 2026-12-02).
+    if (wasOpen && !pointerInPanelRef.current) scheduleClose();
+  }, [childFlyoutOpen, scheduleClose]);
+
+  // Clear the deferred-close timer if the component unmounts while one is pending.
+  React.useEffect(() => () => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+  }, []);
 
   return (
-    <>
+    <div className="relative" onMouseEnter={openGroup} onMouseLeave={handleMouseLeave}>
       <button
         ref={buttonRef}
         type="button"
@@ -333,7 +478,7 @@ function NavigationGroupMenu({ cacheRebuildPending, expanded, group, onNavigate,
         className={cn(
           'flex min-h-10 w-full items-center rounded-md text-left outline-none transition-[background-color,color]',
           expanded ? 'gap-3 px-3 py-1.5' : 'justify-center px-2',
-          active || open ? 'bg-fb-blue-soft text-fb-blue' : 'text-sidebar-text hover:bg-fb-control hover:text-fb-text-primary',
+          active || open ? 'bg-fb-blue-soft text-fb-blue' : 'text-sidebar-text hover:bg-fb-blue-soft hover:text-fb-blue',
         )}
         aria-label={!expanded ? group.label : undefined}
         aria-expanded={open}
@@ -357,10 +502,27 @@ function NavigationGroupMenu({ cacheRebuildPending, expanded, group, onNavigate,
           style={{ left: 0, top: 0, visibility: 'hidden' }}
           role="menu"
           aria-label={group.label}
+          onMouseEnter={handlePanelEnter}
+          onMouseLeave={handleMouseLeave}
         >
           <p className="px-3 py-2 text-xs font-bold text-fb-text-secondary">{group.label}</p>
           <div className="my-1 border-t border-fb-border" role="separator" />
           {group.items.map((item) => {
+            // Level-3 flyout trigger (e.g. "Cấu hình module TTM") — renders a caret + hover panel.
+            if (hasChildren(item)) {
+              return (
+                <NavigationSubGroupItem
+                  key={item.label}
+                  item={item}
+                  pathname={pathname}
+                  onNavigate={onNavigate}
+                  onOpenModal={onOpenModal}
+                  cacheRebuildPending={cacheRebuildPending}
+                  pendingUserTicketsCount={pendingUserTicketsCount}
+                  onFlyoutOpenChange={onFlyoutOpenChange}
+                />
+              );
+            }
             const ItemIcon = item.icon;
             const itemActive = !!item.href && pathname === item.href;
             const itemAlert = navItemAlert(item.href, pendingUserTicketsCount, cacheRebuildPending);
@@ -373,13 +535,30 @@ function NavigationGroupMenu({ cacheRebuildPending, expanded, group, onNavigate,
                 {itemHasPendingTickets && <span className="sr-only"> ({itemAlert})</span>}
               </>
             );
+            // Not-yet-built entries (e.g. module PMS) render as a muted disabled row with "Sắp có".
+            if (item.disabled) {
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  disabled
+                  className={cn(popupItemClassName(false, false), 'cursor-not-allowed text-sidebar-disabled')}
+                  role="menuitem"
+                  title={item.label}
+                >
+                  <ItemIcon className="size-4 shrink-0" weight="bold" aria-hidden="true" />
+                  <span className={labelClassName}>{item.label}</span>
+                  <span className="ml-auto text-[11px] font-medium text-sidebar-disabled">Sắp có</span>
+                </button>
+              );
+            }
             if (item.href) {
               return (
                 <Link
                   key={item.label}
                   href={navItemHref(item.href, cacheRebuildPending)}
                   onClick={() => { trackFeatureUsage(); setOpen(false); onNavigate?.(); }}
-                  className={popupItemClassName(itemActive)}
+                  className={popupItemClassName(itemActive, item.pinned)}
                   aria-current={itemActive ? 'page' : undefined}
                   role="menuitem"
                 >
@@ -397,7 +576,7 @@ function NavigationGroupMenu({ cacheRebuildPending, expanded, group, onNavigate,
                   if (item.modal) onOpenModal(item.modal);
                   onNavigate?.();
                 }}
-                className={popupItemClassName(false)}
+                className={popupItemClassName(false, item.pinned)}
                 role="menuitem"
               >
                 {content}
@@ -407,7 +586,162 @@ function NavigationGroupMenu({ cacheRebuildPending, expanded, group, onNavigate,
         </div>,
         document.body,
       )}
+    </div>
+  );
+}
+
+interface NavigationSubGroupItemProps {
+  cacheRebuildPending: boolean;
+  item: NavigationItem;
+  /** Called when this portalled flyout opens/closes so the parent level-2 panel (NavigationGroupMenu)
+   * can keep itself open while the pointer is over this flyout instead of closing (bug 2026-12-02). */
+  onFlyoutOpenChange?: (open: boolean) => void;
+  onNavigate?: () => void;
+  onOpenModal: (modal: NavigationModal) => void;
+  pendingUserTicketsCount: number;
+  pathname: string;
+}
+
+/** Level-3 flyout trigger: a level-2 entry (e.g. "Cấu hình module TTM") that opens a small
+ * portalled panel to its right on hover instead of navigating. Reuses the measure-and-portal
+ * approach of NavigationGroupMenu; closes when the pointer leaves both the trigger and the panel. */
+function NavigationSubGroupItem({ cacheRebuildPending, item, onFlyoutOpenChange, onNavigate, onOpenModal, pathname, pendingUserTicketsCount }: NavigationSubGroupItemProps) {
+  const [open, setOpen] = React.useState(false);
+  // Let the parent level-2 panel know this portalled flyout is open/closed so it keeps itself
+  // open while the pointer is over us (its own onMouseLeave would otherwise close it, 2026-12-02).
+  React.useEffect(() => {
+    onFlyoutOpenChange?.(open);
+  }, [onFlyoutOpenChange, open]);
+  const triggerRef = React.useRef<HTMLDivElement>(null);
+  const popupRef = React.useRef<HTMLDivElement>(null);
+  const closeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ItemIcon = item.icon;
+  const active = (item.children ?? []).some((child) => !!child.href && pathname === child.href);
+
+  // Portal + fixed so it is not clipped by the <nav>; positioned to the right of the trigger.
+  React.useLayoutEffect(() => {
+    if (!open || !triggerRef.current || !popupRef.current) return;
+    const trigger = triggerRef.current.getBoundingClientRect();
+    const popup = popupRef.current;
+    const { height, width } = popup.getBoundingClientRect();
+    const maxLeft = window.innerWidth - width - GROUP_POPUP_VIEWPORT_MARGIN;
+    const maxTop = window.innerHeight - height - GROUP_POPUP_VIEWPORT_MARGIN;
+    const left = Math.min(trigger.right + GROUP_POPUP_GAP, maxLeft);
+    const top = Math.max(GROUP_POPUP_VIEWPORT_MARGIN, Math.min(trigger.top, maxTop));
+    popup.style.left = `${left}px`;
+    popup.style.top = `${top}px`;
+    popup.style.visibility = 'visible';
+  }, [open]);
+
+  const close = React.useCallback(() => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setOpen(false);
+  }, []);
+  const scheduleClose = React.useCallback(() => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = setTimeout(() => setOpen(false), POPUP_CLOSE_DELAY);
+  }, []);
+  const cancelClose = React.useCallback(() => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+  const openFlyout = React.useCallback(() => setOpen(true), []);
+  // Level-3 trigger now toggles on click too, not just hover (owner 2026-12-02): clicking a
+  // submenu like "Cấu hình module TTM" used to do nothing because the button had no onClick.
+  const toggleFlyout = React.useCallback(() => setOpen((current) => !current), []);
+
+  // Clear the deferred-close timer if the component unmounts while one is pending.
+  React.useEffect(() => () => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+  }, []);
+
+  const content = (
+    <>
+      <span className="relative inline-flex shrink-0">
+        <ItemIcon className="size-4 shrink-0" weight={active ? 'fill' : 'bold'} aria-hidden="true" />
+      </span>
+      <span className="min-w-0 flex-1 text-sm font-semibold leading-tight">{item.label}</span>
+      <CaretRight className="size-3.5 shrink-0" weight="bold" aria-hidden="true" />
     </>
+  );
+
+  const triggerClassName = cn(
+    'flex w-full items-center gap-3 rounded-md px-3 py-2 text-left outline-none transition-colors',
+    active ? 'bg-fb-blue-soft text-fb-blue' : 'text-fb-text-primary hover:bg-fb-blue-soft hover:text-fb-blue',
+  );
+
+  return (
+    <div
+      ref={triggerRef}
+      className="relative"
+      onMouseEnter={openFlyout}
+      onMouseLeave={scheduleClose}
+    >
+      <button type="button" onClick={toggleFlyout} className={triggerClassName} aria-haspopup="menu" aria-expanded={open}>
+        {content}
+      </button>
+      {open && createPortal(
+        <div
+          ref={popupRef}
+          className="fixed z-[60] min-w-56 rounded-lg border border-fb-border bg-fb-surface p-1 shadow-dialog"
+          style={{ left: 0, top: 0, visibility: 'hidden' }}
+          role="menu"
+          aria-label={item.label}
+          onMouseEnter={() => { cancelClose(); openFlyout(); }}
+          onMouseLeave={scheduleClose}
+        >
+          {(item.children ?? []).map((child) => {
+            const ChildIcon = child.icon;
+            const childActive = !!child.href && pathname === child.href;
+            const childAlert = navItemAlert(child.href, pendingUserTicketsCount, cacheRebuildPending);
+            const childHasPendingTickets = childAlert !== null;
+            const childContent = (
+              <>
+                <ChildIcon className="size-4 shrink-0" weight={childActive ? 'fill' : 'bold'} aria-hidden="true" />
+                <span className={labelClassName}>{child.label}</span>
+                {childHasPendingTickets && <span className="ml-auto size-2 shrink-0 rounded-full bg-status-danger" aria-hidden="true" />}
+              </>
+            );
+            if (child.href) {
+              return (
+                <Link
+                  key={child.label}
+                  href={navItemHref(child.href, cacheRebuildPending)}
+                  onClick={() => { trackFeatureUsage(); close(); onNavigate?.(); }}
+                  className={popupItemClassName(childActive)}
+                  aria-current={childActive ? 'page' : undefined}
+                  role="menuitem"
+                >
+                  {childContent}
+                </Link>
+              );
+            }
+            return (
+              <button
+                key={child.label}
+                type="button"
+                onClick={() => {
+                  trackFeatureUsage();
+                  close();
+                  if (child.modal) onOpenModal(child.modal);
+                  onNavigate?.();
+                }}
+                className={popupItemClassName(false)}
+                role="menuitem"
+              >
+                {childContent}
+              </button>
+            );
+          })}
+        </div>,
+        document.body,
+      )}
+    </div>
   );
 }
 
@@ -417,29 +751,92 @@ const APP_ICON_SRC = '/Icon%20MB%20Bank%20-%20MBB%20-%20100px.png';
 function SidebarContent({ cacheRebuildPending, expanded, hiddenFeatureKeys, newsLetterOnly = false, onNavigate, onOpenModal, onToggle, pendingUserTicketsCount, role }: SidebarContentProps) {
   const newsLetterUnread = React.useContext(NewsLetterUnreadContext);
   const pathname = usePathname();
-  const sections = visibleNavigationFor(role, hiddenFeatureKeys, newsLetterOnly);
+  const gameEnabled = useGame()?.enabled === true;
+  const navHidden = React.useMemo(
+    () => (gameEnabled ? hiddenFeatureKeys : new Set([...hiddenFeatureKeys, GAME_NAV_KEY])),
+    [gameEnabled, hiddenFeatureKeys],
+  );
+  const sections = visibleNavigationFor(role, navHidden, newsLetterOnly);
 
   return (
     <>
       <div className={cn('flex h-16 items-center border-b border-fb-border', expanded ? 'gap-3 px-4' : 'justify-center px-2')}>
-        {/* App mark: the MB icon (owner 2026-11-27, replaces the "PMB" text mark). */}
-        <Image alt="" aria-hidden="true" className="size-9 shrink-0 rounded-md" height={36} src={APP_ICON_SRC} unoptimized width={36} />
-        {expanded && (
-          <div className="min-w-0">
-            <p className="truncate text-sm font-extrabold tracking-[-0.02em] text-fb-text-primary">PMB</p>
-            <p className="line-clamp-2 text-[11px] font-medium leading-tight text-sidebar-muted">Project Management MB</p>
-          </div>
-        )}
+        {/* App mark (owner 2026-12-02): clicking the logo returns to the default landing page
+            /ttm-dashboard-2 (also the post-sign-in home). Icon: the MB mark (2026-11-27). */}
+        <Link
+          href="/ttm-dashboard-2"
+          onClick={() => { trackFeatureUsage(); onNavigate?.(); }}
+          className={cn('flex shrink-0 items-center rounded-md outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-fb-blue', expanded ? 'gap-3' : 'gap-0')}
+          aria-label="Về trang chủ (TTM Dashboard 2)"
+          title="Về trang chủ"
+        >
+          <Image alt="" aria-hidden="true" className="size-9 shrink-0 rounded-md" height={36} src={APP_ICON_SRC} unoptimized width={36} />
+          {expanded && (
+            <div className="min-w-0">
+              <p className="truncate text-sm font-extrabold tracking-[-0.02em] text-fb-text-primary">PMB</p>
+              <p className="line-clamp-2 text-[11px] font-medium leading-tight text-sidebar-muted">Project Management MB</p>
+            </div>
+          )}
+        </Link>
       </div>
+
+      {/* "Pinned left menu icons" (REQ-20261203-06): the few quick-access items pinned to the top of the
+          left menu, gated by the same feature/role rules as the nav below. A brighter divider separates it
+          from the rest. The same items still appear in their normal submenu (unchanged). */}
+      {(() => {
+        const pinnedItems = PINNED_QUICK_ITEMS.filter(
+          (item) => roleAllowed(item.roles, role) && !(item.featureKey && navHidden.has(item.featureKey)),
+        );
+        if (pinnedItems.length === 0) return null;
+        return (
+          <div className="px-3 pt-3">
+            <ul className="space-y-1">
+              {pinnedItems.map((item) => {
+                // Every PINNED_QUICK_ITEMS entry navigates (has an href); guard for TS like the flat-item branch.
+                if (!item.href) return null;
+                const ItemIcon = item.icon;
+                const active = isNavItemActive(item.href, pathname);
+                const sharedClassName = cn(
+                  'flex min-h-10 w-full items-center rounded-md text-left text-sm font-semibold outline-none transition-[background-color,color]',
+                  expanded ? 'gap-3 px-3' : 'justify-center px-2',
+                  active && 'bg-fb-blue-soft text-fb-blue',
+                  !active && 'text-sidebar-text hover:bg-[var(--color-fb-menu-hover-bg)] hover:text-fb-text-primary',
+                );
+                return (
+                  <li key={item.label}>
+                    <Tooltip content={item.label} disabled={expanded}>
+                      <Link
+                        href={navItemHref(item.href, cacheRebuildPending)}
+                        onClick={() => { trackFeatureUsage(); onNavigate?.(); }}
+                        className={sharedClassName}
+                        aria-current={active ? 'page' : undefined}
+                        aria-label={!expanded ? item.label : undefined}
+                        title={!expanded ? item.label : undefined}
+                      >
+                        <span className="relative inline-flex shrink-0">
+                          <ItemIcon className="size-5 shrink-0" weight={active ? 'fill' : 'bold'} aria-hidden="true" />
+                        </span>
+                        {expanded && <span className="truncate">{item.label}</span>}
+                      </Link>
+                    </Tooltip>
+                  </li>
+                );
+              })}
+            </ul>
+            {/* The ONE divider of the whole left panel (follow-up 2026-12-03): bright, right under the
+                pinned group. The per-section dividers in the nav below are gone, so there is no
+                whitespace gap between it and a second divider. */}
+            <div className="mt-2 h-px bg-[var(--color-fb-sidebar-divider-bright)]" aria-hidden="true" />
+          </div>
+        );
+      })()}
 
       <nav className={cn('flex-1 overflow-y-auto py-4', expanded ? 'px-3' : 'px-2')} aria-label="Điều hướng chính">
         {sections.map((section) => (
           <div key={section.label} className="mb-5 last:mb-0">
             {expanded ? (
               <p className="mb-1.5 px-3 text-[11px] font-bold tracking-wide text-sidebar-muted">{section.label}</p>
-            ) : (
-              <div className="mx-2 mb-2 h-px bg-fb-border" aria-hidden="true" />
-            )}
+            ) : null}
             <ul className="space-y-1">
               {section.items.map((item) => {
                 if (isNavigationGroup(item)) {
@@ -462,7 +859,7 @@ function SidebarContent({ cacheRebuildPending, expanded, hiddenFeatureKeys, news
                   'flex min-h-10 w-full items-center rounded-md text-left text-sm font-semibold outline-none transition-[background-color,color]',
                   expanded ? 'gap-3 px-3' : 'justify-center px-2',
                   active && 'bg-fb-blue-soft text-fb-blue',
-                  !active && !item.disabled && 'text-sidebar-text hover:bg-fb-control hover:text-fb-text-primary',
+                  !active && !item.disabled && 'text-sidebar-text hover:bg-[var(--color-fb-menu-hover-bg)] hover:text-fb-text-primary',
                   item.disabled && 'cursor-not-allowed text-sidebar-disabled',
                 );
                 const itemAlert = topLevelNavAlert(item.href, pendingUserTicketsCount, cacheRebuildPending, newsLetterUnread);
@@ -572,12 +969,15 @@ const PAGE_ROLES: Record<string, UserRole[]> = {
   '/admin/domains': ADMIN_VIEW_ROLES,
   '/admin/permissions': SUPERADMIN_ONLY,
   '/admin/projects': ADMIN_VIEW_ROLES,
+  '/admin/rule-management': SUPERADMIN_ONLY,
   '/admin/status-alert-rules': SUPERADMIN_OR_SUPERVISOR,
   '/admin/users': ADMIN_VIEW_ROLES,
   // /data-review/[batchId] drills into "Nguồn dữ liệu" — same SUPERADMIN-only gate as its API.
   '/data-review': SUPERADMIN_ONLY,
   // "Soạn bài viết" of Bản tin (editing /news-letter/<id>/edit is refused by its API for any other role).
   '/news-letter/new': SUPERADMIN_ONLY,
+  // Release Notes — only ADMIN and above (REQ-20261203-09; the API route enforces the same gate).
+  '/change-log': ['SUPERADMIN', 'ADMIN'],
 };
 
 function requiredRolesFor(pathname: string): UserRole[] | undefined {
@@ -619,13 +1019,36 @@ function subscribeToRoleCache(): () => void {
   return () => undefined;
 }
 
+/** Persist the user's explicit sidebar expanded/collapsed choice so it survives a reload. `null` means
+ * "the user has not toggled yet" — the default (collapsed) applies. */
+const NAV_EXPANDED_KEY = 'ttm-monitor.nav-expanded';
+function readStoredNavExpanded(): boolean | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(NAV_EXPANDED_KEY);
+    if (raw === '1') return true;
+    if (raw === '0') return false;
+    return null;
+  } catch {
+    return null;
+  }
+}
+function writeStoredNavExpanded(value: boolean | null): void {
+  try {
+    if (value === null) window.localStorage.removeItem(NAV_EXPANDED_KEY);
+    else window.localStorage.setItem(NAV_EXPANDED_KEY, value ? '1' : '0');
+  } catch {
+    /* best-effort; ignoring storage failure only loses the preference for this reload */
+  }
+}
+
 function AppShellInner({ children }: AppShellProps) {
   const { items: epicHeaderWidgetItems } = useEpicHeaderWidgets();
   const [mobileNavigationOpen, setMobileNavigationOpen] = React.useState(false);
-  // null = the user has not toggled yet: collapsed, except "MB Theme" which opens with the sidebar expanded (its design).
-  const [navigationExpandedByUser, setNavigationExpandedByUser] = React.useState<boolean | null>(null);
-  const themeChoice = useThemeChoice();
-  const desktopNavigationExpanded = navigationExpandedByUser ?? themeChoice === 'mb';
+  // null = the user has not toggled yet: collapsed.
+  // The explicit choice is persisted (readStoredNavExpanded) so it survives a reload instead of flashing back to the default.
+  const [navigationExpandedByUser, setNavigationExpandedByUser] = React.useState<boolean | null>(readStoredNavExpanded);
+  const desktopNavigationExpanded = navigationExpandedByUser ?? false;
   const [appConfigOpen, setAppConfigOpen] = React.useState(false);
   const [systemAdminOpen, setSystemAdminOpen] = React.useState(false);
   const [systemAdminSection, setSystemAdminSection] = React.useState<string | undefined>(undefined);
@@ -802,7 +1225,7 @@ function AppShellInner({ children }: AppShellProps) {
         <SidebarContent
           expanded={desktopNavigationExpanded}
           onOpenModal={openNavigationModal}
-          onToggle={() => setNavigationExpandedByUser(!desktopNavigationExpanded)}
+          onToggle={() => { const next = !desktopNavigationExpanded; setNavigationExpandedByUser(next); writeStoredNavExpanded(next); }}
           pendingUserTicketsCount={pendingUserTicketsCount}
           cacheRebuildPending={cacheRebuildPending}
           role={displayRole}
@@ -895,6 +1318,8 @@ function AppShellInner({ children }: AppShellProps) {
               })}
             </div>
           )}
+          {/* "Góc Pet" widget (REQ-20261201-01); renders nothing while the game is off. */}
+          <PetHeaderWidget className={cn('shrink-0', pathname === '/' || pathname === '/epic-alerts-15' ? 'ml-3' : 'ml-auto')} />
         </header>
 
         {/* Quản trị Epic's 13-column table is 10% wider than the other screens' content (2026-10-06). */}
@@ -919,6 +1344,10 @@ function AppShellInner({ children }: AppShellProps) {
       {!mustChangePassword && !suspensionRestricted && role !== null && !hiddenFeatureKeys.has('epic_alerts_15') && (requiredRolesFor('/epic-alerts-15')?.includes(role) ?? true) && <AssignedEpicsNotice />}
       {/* Float message (Quản trị hệ thống, owner 2026-11-17): bottom-right it waits for AssignedEpicsNotice (bottom-right-slot.ts). */}
       {!mustChangePassword && !suspensionRestricted && role !== null && <FloatMessageDisplay />}
+      {/* "Dắt pet đi dạo" (REQ-20261201-01 đợt 2): renders nothing while the game is off or the player switched it off. */}
+      {!mustChangePassword && !suspensionRestricted && <PetWalk className={desktopNavigationExpanded ? 'lg:left-64' : 'lg:left-[72px]'} />}
+      {/* Góc Pet launch popup (REQ-20261202-12): from introPopupFromMs (server time), once per player. */}
+      {!mustChangePassword && !suspensionRestricted && <GameIntroPopup />}
     </div>
     </NewsLetterUnreadContext.Provider>
   );
@@ -940,7 +1369,9 @@ export function AppShell({ children }: AppShellProps) {
     <EpicHeaderWidgetsProvider>
       <ToastProvider>
         <React.Suspense fallback={<div className="min-h-screen bg-fb-bg" />}>
-          <AppShellInner>{children}</AppShellInner>
+          <GameProvider>
+            <AppShellInner>{children}</AppShellInner>
+          </GameProvider>
         </React.Suspense>
         <DialogHost />
         {/* Mount một lần cho toàn app: mọi ô mang class `.ias-td-truncate` sẽ hiện

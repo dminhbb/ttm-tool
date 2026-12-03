@@ -39,6 +39,17 @@
   --color-fb-text-secondary: var(--text-secondary);
   --color-fb-text-placeholder: var(--text-muted);
   --color-table-header: var(--surface-elevated);
+  /* Hover of a left-menu icon (REQ-20261203-06, follow-up 2026-12-03): white icon on a black
+     background for leaf/pinned items. The group triggers that open a submenu panel instead keep an
+     accent hover (bg-fb-blue-soft + accent text, owner 2026-12-03); the active/current icon keeps
+     its accent background (bg-fb-blue-soft). */
+  --color-fb-menu-hover-bg: #000000;
+  /* Bright divider above the "Truy cập nhanh" pinned group — lighter than the default fb-border
+     divider, and (follow-up 2026-12-03) the ONE divider of the whole left panel. */
+  --color-fb-sidebar-divider-bright: rgba(255, 255, 255, 0.16);
+  /* Background of a pinned submenu item inside a popup panel — darker than the normal item hover
+     (REQ-20261203-06, follow-up 2026-12-03). Overridden per-theme in the [role="menu"] block below. */
+  --color-fb-menu-pinned-bg: var(--accent-soft);
 
   /* Wise-brand lime — reserved for filled CTAs, the brand mark, and the focus-ring glow.
      Never used as text color (fails contrast on white); see DESIGN.md Do's & Don'ts. */
@@ -988,6 +999,9 @@
   --color-sidebar-text: var(--ias-sidebar-item-text);
   --color-sidebar-muted: var(--ias-sidebar-leaf-text);
   --color-sidebar-disabled: var(--ias-sidebar-disabled-text);
+  /* Hover icon on the navy sidebar = white on a black background, distinct from the active/current
+     accent (white on brand blue). */
+  --color-fb-menu-hover-bg: #000000;
 }
 
 /* UserMenu mở popover BÊN TRONG sidebar (position:absolute, không portal như
@@ -1004,6 +1018,9 @@
   --color-fb-blue: var(--accent);
   --color-fb-blue-soft: var(--accent-soft);
   --color-fb-surface: var(--surface-panel);
+  /* Pinned submenu item on the light popup panel: primary-100 is darker than the normal item hover
+     (surface-hover = primary-50), so the pinned entries read as clearly distinct. */
+  --color-fb-menu-pinned-bg: var(--color-primary-100);
 }
 
 /* Trả mọi popup/dialog/modal mở từ sidebar về hệ màu chuẩn của trang, tránh bị thừa kế token tối của sidebar */
@@ -1019,6 +1036,7 @@
   --color-fb-blue-soft: var(--accent-soft);
   --color-fb-surface: var(--surface-panel);
   --color-fb-surface-muted: var(--surface-elevated);
+  --color-fb-menu-pinned-bg: var(--color-primary-100);
 }
 
 /* ============================================================================

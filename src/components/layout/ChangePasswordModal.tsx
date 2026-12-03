@@ -7,7 +7,7 @@ import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
-import { PASSWORD_REQUIREMENTS_GUIDE, validatePassword } from '@/lib/password-rules';
+import { PASSWORD_MAX_LENGTH, PASSWORD_REQUIREMENTS_GUIDE, validatePassword } from '@/lib/password-rules';
 
 interface ChangePasswordModalProps {
   isForceChangePassword?: boolean;
@@ -202,6 +202,7 @@ export function ChangePasswordModal({ isForceChangePassword = false, isOpen, onC
                 <Input
                   className="pr-10"
                   label="Mật khẩu hiện tại"
+                  maxLength={PASSWORD_MAX_LENGTH}
                   onChange={(e) => setCurrentPassword(e.target.value)}
                   required
                   type={showCurrentPassword ? 'text' : 'password'}
@@ -230,6 +231,7 @@ export function ChangePasswordModal({ isForceChangePassword = false, isOpen, onC
                 <Input
                   className="pr-10"
                   label="Mật khẩu mới"
+                  maxLength={PASSWORD_MAX_LENGTH}
                   onChange={(e) => setNewPassword(e.target.value)}
                   required
                   type={showNewPassword ? 'text' : 'password'}
@@ -249,6 +251,7 @@ export function ChangePasswordModal({ isForceChangePassword = false, isOpen, onC
                 <Input
                   className="pr-10"
                   label="Nhập lại mật khẩu mới"
+                  maxLength={PASSWORD_MAX_LENGTH}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   required
                   type={showConfirmPassword ? 'text' : 'password'}

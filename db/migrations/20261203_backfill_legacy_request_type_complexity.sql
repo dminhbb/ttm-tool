@@ -13,6 +13,11 @@
 --   * level NULL / 'Chưa xác định' → GIỮ NGUYÊN (còn là CT-Lv12) — để Scoring Service đánh dấu
 --     Sai lệch dữ liệu (R5 — Thiếu Requirement Level) cho tới khi có level thật.
 --
+-- LƯU Ý (quyết định 26/11/2026, migration 20261205 chạy SAU migration này): các dòng level NULL /
+-- 'Chưa xác định' sau đó được chuyển sang `SP-Lv12` = "Phân loại sai Epic" (R6 loại khỏi chấm Đạt/Fail),
+-- đúng kết quả `computeEpicComplexity` — R5 không còn đánh dấu thiếu level cho nhóm này. Migration này
+-- (đã chạy) giữ nguyên giá trị CT-Lv12; giá trị cuối do 20261205/20261206 quyết định.
+--
 -- An toàn: chỉ chạm các dòng có `request_type` thuộc nhóm legacy; các Epic Cải tiến thực sự luôn có
 -- `request_type='Cải tiến'` nên không bị đụng (đã kiểm chứng DB 2026-11-23).
 

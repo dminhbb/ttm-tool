@@ -121,4 +121,12 @@ describe('"Trễ pha" stops once the Epic is past the phase (owner 2026-11-26)',
     assert.ok(hasBadge(stuck, 'PHASE_LATE', 'PENTEST'));
     assert.ok(!hasBadge(stuck, 'PHASE_LATE', 'DEV'), 'TEST done covers DEV');
   });
+
+  it('TEST done but PENTEST / R4GOLIVE not done and not Released → DEV excused (later TEST done), PENTEST still late', () => {
+    // TEST done (all Stories past TEST), PENTEST not done (status not Done), R4GOLIVE not recorded, not Released.
+    const card = scoreEpic(makeFacts({ phaseCompletion: completion(['UAT DONE', 'UAT DONE', 'UAT DONE'], 'In Progress') }), makeContext({ asOf }));
+    assert.ok(!hasBadge(card, 'PHASE_LATE', 'DEV'), 'DEV is excused because the later TEST phase is done');
+    assert.ok(!hasBadge(card, 'PHASE_LATE', 'DESIGN'), 'DESIGN is excused because the later DEV/TEST phases are done');
+    assert.ok(hasBadge(card, 'PHASE_LATE', 'PENTEST'), 'PENTEST has no done phase after it, so it is still late');
+  });
 });

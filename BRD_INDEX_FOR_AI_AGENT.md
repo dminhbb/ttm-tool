@@ -709,6 +709,7 @@ Trước khi code, AI Agent phải xác định task thuộc nhóm nào và đ�
 | Quản trị Epic (rút gọn/đầy đủ), Epic in PO, Dashboard | `13-epic-15-and-epic-30-management.md` |
 | Phân cấp Issue Type, workflow Story/Subtask | `14-issue-hierarchy-and-workflows.md` |
 | Báo cáo Epic (`/reports`), MCP Server (AI chatbot), SSO/API Key (SSO Provider) | `15-mcp-sso-and-reports.md` |
+| Game "Góc Pet" (trứng, pet, avatar pet, Bảng tin, Tarot) | `17-game-pet.md` |
 
 Nếu các file chưa được tách thật, Agent cần dùng section tương ứng trong BRD tổng và file index này để định vị nội dung.
 

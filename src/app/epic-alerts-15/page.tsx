@@ -21,6 +21,7 @@ import { EpicCommentCell, TtmCnttPassCell } from '@/components/epic-alerts/EpicC
 import { ALERT_FILTER_SELECT_OPTIONS, ALERT_FILTER_VALUES, PINNED_ALERT_FILTER_VALUES, matchesAlertFilter, matchesMarkFilter } from '@/lib/epic-row-verdicts';
 import type { AlertFilterValue } from '@/lib/epic-row-verdicts';
 import { matchesPmSmFilter, splitOwnerNames, UNASSIGNED_PM_SM } from '@/lib/epic-pm-sm-assignment';
+import { VALID_EPIC_COMPLEXITIES_LIST } from '@/lib/epic-complexity';
 import { InfoBannerDisplay } from '@/components/layout/InfoBannerDisplay';
 import type { EpicAlertAccessRole, EpicAlertPhasedResponse, EpicAlertRowPhased, PhaseCell } from '@/lib/epic-alert-types';
 import type { ProjectComponent } from '@/lib/master-data-types';
@@ -32,11 +33,12 @@ import { EPIC_COMPLEXITY_TYPES } from '@/lib/status-alert-rule-types';
 import { EXPORT_HEADERS, exportRowFields, sortExportRows } from '@/lib/epic-row-export';
 import type { EpicAlertRowExport, ExportRowCells } from '@/lib/epic-row-export';
 import { exportTable } from '@/lib/table-export-client';
-import { ArrowBendUpRight, ArrowCounterClockwise, CheckCircle, ArrowsInLineHorizontal, ArrowsOutLineHorizontal, CaretDown, CaretLineRight, CaretRight, Check, Checks, ClockCountdown, DownloadSimple, Eye, EyeSlash, FilePdf, FileXls, FlagBanner, FloppyDisk, FolderSimple, HourglassMedium, ListChecks, UserFocus, Prohibit, Sparkle, Warning, WarningOctagon, XCircle } from '@phosphor-icons/react';
+import { ArrowBendUpRight, ArrowCounterClockwise, CheckCircle, ArrowsInLineHorizontal, ArrowsOutLineHorizontal, CaretDown, CaretLineRight, CaretRight, Check, Checks, ClockCountdown, DownloadSimple, Eye, EyeSlash, FilePdf, FileXls, FlagBanner, FloppyDisk, FolderSimple, HourglassMedium, ListChecks, UserFocus, Prohibit, Sparkle, Swap, Warning, WarningOctagon, XCircle } from '@phosphor-icons/react';
 import type { Icon as PhosphorIcon } from '@phosphor-icons/react';
 import { epicWorkflowStatusIndex, normalizeEpicWorkflowStatus } from '@/lib/ttm-phase-rules';
 import { compareEpicListRows } from '@/lib/epic-alert-sort-rules';
-import { compareWorkflowStatus } from '@/lib/scoring/derive';
+import { compareWorkflowStatus, isPhaseExcusedByLater } from '@/lib/scoring/derive';
+import type { TtmPhaseKey } from '@/lib/scoring/types';
 import { isCancelledStatus } from '@/lib/issue-status-rules';
 import { useJiraViewIssueUrl } from '@/lib/use-jira-view-issue-url';
 import { trackDataUsage } from '@/lib/usage-tracking';
@@ -130,6 +132,8 @@ interface EpicAlertsDeepLinkFilters {
   hasAny: boolean;
   /** "My assigned epics" quick filter switched on by the login notice (?markFilter=MINE). */
   markMine: boolean;
+  /** "Epic đã chuyển type" quick filter (?retyped=1) — list only Epics with new_epic_type set. */
+  retyped: boolean;
   /** Dashboard ticker drill-down: the new Fail TTM-CNTT Epics of this dashboard scope key. */
   newFailScope: string;
   pmSm: string[];
@@ -164,6 +168,7 @@ function parseDeepLinkFilters(searchParams: URLSearchParams): EpicAlertsDeepLink
   const search = searchParams.get('search') ?? '';
   const domain = searchParams.get('domain') ?? '';
   const markMine = searchParams.get('markFilter') === 'MINE';
+  const retyped = searchParams.get('retyped') === '1';
   const newFailScope = searchParams.get('newFailScope') ?? '';
   const dateOrNull = (key: string) => (searchParams.has(key) ? (searchParams.get(key) || null) : undefined);
   return {
@@ -177,6 +182,7 @@ function parseDeepLinkFilters(searchParams: URLSearchParams): EpicAlertsDeepLink
       || dateOrNull('qaFrom') !== undefined || dateOrNull('qaTo') !== undefined,
     ),
     markMine,
+    retyped,
     newFailScope,
     pmSm,
     projects,
@@ -215,20 +221,24 @@ function phaseCellColorClass(cell: PhaseCell, laterPhaseDone = false): string {
 /** Tooltip of a phase coloured done only because the Epic already reached R4GOLIVE / Released. */
 const LATER_PHASE_DONE_NOTE = 'Nền xanh vì Epic đã hoàn thành một pha sau (PENTEST / R4GOLIVE / Released) — pha này chưa đạt điều kiện hoàn thành riêng (icon giữ nguyên)';
 
-/** The Epic finished a later phase (owner 2026-11-09): PENTEST, R4GOLIVE or Released for DESIGN / DEV / TEST; R4GOLIVE or
- * Released for PENTEST; Released for R4GOLIVE. Background only — the icon still follows the phase's own rule. */
-function laterPhaseDoneFor(row: EpicAlertRowPhased, phase: 'early' | 'pentest' | 'r4golive'): boolean {
-  const { pentest, r4golive, release } = row.stages;
-  if (phase === 'r4golive') return release.isDone;
-  if (phase === 'pentest') return r4golive.isDone || release.isDone;
-  return pentest.isDone || r4golive.isDone || release.isDone;
+/** The Epic finished a later phase (owner 2026-11-09): any later phase (DESIGN→DEV/TEST/PENTEST/R4GOLIVE, DEV→TEST/PENTEST/R4GOLIVE,
+ * TEST→PENTEST/R4GOLIVE, PENTEST→R4GOLIVE) or Released. Background only — the icon still follows the phase's own rule. */
+function laterPhaseDoneFor(row: EpicAlertRowPhased, index: number): boolean {
+  const isDone: Record<TtmPhaseKey, boolean> = {
+    DESIGN: row.stages.design.isDone,
+    DEV: row.stages.dev.isDone,
+    TEST: row.stages.test.isDone,
+    PENTEST: row.stages.pentest.isDone,
+    R4GOLIVE: row.stages.r4golive.isDone,
+  };
+  return isPhaseExcusedByLater(isDone, index, row.stages.release.isDone);
 }
 
 /** Two-line cell: baseline (top, computed from the phase-division rule) vs — only for phases that
  * have a real recorded date (R4GOLIVE's R4G Date, Release's Due Date) — that date (bottom).
  * Completion itself is shown purely via the cell's background color (phaseCellColorClass); other
  * phases no longer have a recorded completion date at all, so their bottom line stays empty. */
-function PhaseStageCell({ actualDateText, cell, laterPhaseDone = false }: { actualDateText?: string | null; cell: PhaseCell; laterPhaseDone?: boolean }) {
+function PhaseStageCell({ actualDateText, actualDateSuffix, cell, laterPhaseDone = false }: { actualDateText?: string | null; actualDateSuffix?: string; cell: PhaseCell; laterPhaseDone?: boolean }) {
   const colorClass = phaseCellColorClass(cell, laterPhaseDone);
   const baselineSource = cell.baselineSourceLabel
     ? `Tính từ ${cell.baselineSourceLabel}: ${formatDate(cell.baselineSourceDate)}`
@@ -249,6 +259,7 @@ function PhaseStageCell({ actualDateText, cell, laterPhaseDone = false }: { actu
         <span className="ttm-phase-actual">
           <Checks className="size-3 shrink-0" weight="bold" />
           <span>{formatDate(actualDateText)}</span>
+          {actualDateSuffix ? <span className="ttm-strip-extra">{actualDateSuffix}</span> : null}
         </span>
       ) : null}
     </TD>
@@ -261,7 +272,6 @@ function PhaseStageCell({ actualDateText, cell, laterPhaseDone = false }: { actu
  * PENTEST are collapsed, DESIGN / DEV / TEST expanded. */
 type CollapsiblePhase = 'START_E2E' | 'START_DATE' | 'DESIGN' | 'DEV' | 'TEST' | 'PENTEST';
 
-const COLLAPSIBLE_PHASES: CollapsiblePhase[] = ['START_E2E', 'START_DATE', 'DESIGN', 'DEV', 'TEST', 'PENTEST'];
 const DEFAULT_COLLAPSED_COLUMNS: readonly CollapsiblePhase[] = ['START_E2E', 'START_DATE', 'PENTEST'];
 
 const PHASE_COLUMN_META: Record<CollapsiblePhase, { char: string; label?: string; title: string; widthClass?: string }> = {
@@ -412,7 +422,7 @@ function ttmCnttWidthRatio(fromDate: string | null, actualToDate: string | null,
  * bottom stripe's color (`isOver`) and width ratio (`ratio`) are each caller's own concern — see
  * TtmCnttStrips/TtmE2eStrips. */
 function TtmMetricStrips({
-  actualFromDate, actualToDate, baselineFromDate, baselineToDate, className, compact, elapsed, isOver, ratio, statusMismatch, target,
+  actualFromDate, actualToDate, baselineFromDate, baselineToDate, className, compact, elapsed, isOver, ratio, statusMismatch, target, extraDays,
 }: {
   actualFromDate: string | null;
   actualToDate: string | null;
@@ -431,6 +441,8 @@ function TtmMetricStrips({
    * the RELEASE_STATUS_MISMATCH anomaly rule, 2026-09-24. */
   statusMismatch?: boolean;
   target: number;
+  /** "Epic extra day(s)" (REQ-20261130-06): khi > 0, hiển thị "(+N)" cạnh ngày kết thúc stripe thực tế. */
+  extraDays?: number;
 }) {
   const elapsedDays = elapsed ?? 0;
   // Compact mode (all four collapsible phase columns collapsed) shrinks these tracks and shows
@@ -443,10 +455,11 @@ function TtmMetricStrips({
   const actualWidth = Math.min(Math.max(6, ratio * BASE_WIDTH), MAX_ACTUAL_WIDTH);
   const mismatchNote = ' — * đã đạt tiến độ theo ngày ghi nhận nhưng status Epic chưa chuyển đúng quy định';
   const showDate = compact ? formatShortDate : formatDate;
+  const extraNote = extraDays && extraDays > 0 ? ` (+${extraDays} ngày extra)` : '';
   const title = [
     `${elapsedDays}/${target} ngày làm việc${statusMismatch ? mismatchNote : ''}`,
     `Baseline: ${formatDate(baselineFromDate)} → ${formatDate(baselineToDate)}`,
-    `Thực tế: ${formatDate(actualFromDate)} → ${formatDate(actualToDate)}`,
+    `Thực tế: ${formatDate(actualFromDate)} → ${formatDate(actualToDate)}${extraNote}`,
   ].join('\n');
 
   return (
@@ -462,6 +475,7 @@ function TtmMetricStrips({
           <span className={`ttm-strip-track actual ${isOver ? 'over' : 'under'}`} style={{ width: `${actualWidth}px` }} />
           <span className="ttm-strip-date">
             {showDate(actualToDate)}
+            {extraDays && extraDays > 0 ? <span className="ttm-strip-extra">(+{extraDays})</span> : null}
             {statusMismatch && (
               <span className="ttm-strip-status-mismatch-mark" title="Đã đạt tiến độ theo ngày ghi nhận nhưng status Epic chưa chuyển đúng quy định — vui lòng cập nhật status.">*</span>
             )}
@@ -474,7 +488,10 @@ function TtmMetricStrips({
 
 function TtmCnttStrips({ compact, row }: { compact: boolean; row: EpicAlertRowPhased }) {
   const target = row.ttmCnttTargetWorkingDays;
-  const isOver = row.ttmCnttStatusMismatch || !isTtmCnttStripeOnTrack(row.currentStatus, row.r4gDate, row.ttmActualToDate, row.targetR4gDate);
+  const normalOver = row.ttmCnttStatusMismatch || !isTtmCnttStripeOnTrack(row.currentStatus, row.r4gDate, row.ttmActualToDate, row.targetR4gDate);
+  // "Epic extra day(s)" (REQ-20261130-06): với Epic có extra day > 0, nếu verdict TTM-CNTT vẫn FAIL
+  // (row.alertLevel === 'FAIL' — projection.ts) thì ép stripe thực tế màu fail (đỏ) dù độ dài trong ngân sách.
+  const isOver = row.epicExtraDay > 0 ? (row.alertLevel === 'FAIL' || normalOver) : normalOver;
   const ratio = ttmCnttWidthRatio(row.t1StartDate, row.ttmActualToDate, row.targetR4gDate);
   return (
     <TtmMetricStrips
@@ -488,6 +505,7 @@ function TtmCnttStrips({ compact, row }: { compact: boolean; row: EpicAlertRowPh
       ratio={ratio}
       statusMismatch={row.ttmCnttStatusMismatch}
       target={target}
+      extraDays={row.epicExtraDay}
     />
   );
 }
@@ -508,6 +526,7 @@ function TtmE2eStrips({ compact, row }: { compact: boolean; row: EpicAlertRowPha
       isOver={row.ttmE2eAlertLevel === 'FAIL'}
       ratio={row.ttmE2eTargetWorkingDays > 0 ? (row.ttmE2eElapsedWorkingDays ?? 0) / row.ttmE2eTargetWorkingDays : 0}
       target={row.ttmE2eTargetWorkingDays}
+      extraDays={row.epicExtraDay}
     />
   );
 }
@@ -539,6 +558,11 @@ function QuickFilterButton({ active, count, countLabel, icon: Icon, label, onCli
 
 /** Pinned on top of the "Đơn vị yêu cầu" dropdown (owner 2026-11-27) — the names exactly as Jira records them. */
 const PINNED_REQUESTING_UNITS = ['Khối Ngân hàng số', 'Khối Vận hành', 'Khối Công nghệ thông tin'];
+
+/** Pinned on top of the "Status" dropdown (owner 2026-12-03) — the canonical workflow statuses the
+ * owner wants always one glance away, exactly as stored (title-case). The Status dropdown uses the
+ * same `SearchableMultiSelect` component as "Loại epic". */
+const PINNED_STATUS_FILTER_VALUES = ['To Do', 'In PO', 'Design', 'In Progress', 'R4GOLIVE', 'Released'] as const;
 
 function AlertHistoryButton({ row, onOpen }: { row: EpicAlertRowPhased; onOpen: (row: EpicAlertRowPhased) => void }) {
   return (
@@ -723,6 +747,9 @@ function EpicAlerts15Screen() {
   // Epic Mark quick filters (owner 2026-10-27) — independent of the status quick filters above. Hidden Epics are
   // only listed while one of these is on.
   const [markFilter, setMarkFilter] = useState<'HIDDEN' | 'MARKED' | 'MINE' | null>(deepLinkFilters.markMine ? 'MINE' : null);
+  // "Epic đã chuyển type" quick filter (REQ-20261202-10 follow-up): independent toggle (AND) that lists only the
+  // Epics whose new_epic_type is set (converted to CTNB/YCPT). Separate from the status quick filters.
+  const [retypedFilter, setRetypedFilter] = useState(deepLinkFilters.retyped);
   const [markedPmSmFilters, setMarkedPmSmFilters] = useState<string[]>([]);
   const [markEpicKey, setMarkEpicKey] = useState<string | null>(null);
   const [page, setPage] = useState(1);
@@ -754,11 +781,12 @@ function EpicAlerts15Screen() {
       return next;
     });
   };
-  // "Compact mode": only while every collapsible phase column is collapsed does the table shrink
-  // its other wide elements (TTM-CNTT/E2E strips, Status/R4GOLIVE/Release widths) to fit the
-  // viewport without horizontal scroll. Expanding any one of them drops back to the wider fixed
-  // layout — the user then scrolls horizontally instead.
-  const allColumnsCollapsed = collapsedColumns.size === COLLAPSIBLE_PHASES.length;
+  // "Compact layout": engaged whenever ANY collapsible phase column is collapsed (the default state
+  // T0/T1/PENTEST included), not only when every one is — the table then drops its forced min-width
+  // and becomes fluid (`w-full`), so the default view fits the viewport without a horizontal
+  // scrollbar at 100% zoom. Only "Mở rộng cột" (all columns expanded, size 0) keeps the wide fixed
+  // layout (min-w-[1200px]) where horizontal scroll takes over. Owner REQ-20261130-04.
+  const compact = collapsedColumns.size > 0;
   // "Mở rộng cột": any column collapsed → expand every one; all expanded → back to the default collapsed set.
   const anyColumnCollapsed = collapsedColumns.size > 0;
   const toggleAllColumns = () => setCollapsedColumns(anyColumnCollapsed ? new Set() : new Set(DEFAULT_COLLAPSED_COLUMNS));
@@ -836,6 +864,7 @@ function EpicAlerts15Screen() {
       for (const group of ruleGroupFilters) query.append('ruleGroup', group);
       if (debouncedSearch) query.set('search', debouncedSearch);
       if (markFilter) query.set('markFilter', markFilter);
+      if (retypedFilter) query.set('retyped', '1');
       // Read once from the deep link (dashboard ticker) and kept for this view.
       if (deepLinkFilters.newFailScope) query.set('newFailScope', deepLinkFilters.newFailScope);
       if (markFilter === 'MARKED' && markedPmSmFilters.length > 0) query.set('markedPmSm', markedPmSmFilters.join(','));
@@ -1065,7 +1094,7 @@ function EpicAlerts15Screen() {
   }, [
     savedFiltersReady, serverQueryKey, pastAsOfDate, changedSinceActive, createdDateFrom, startDateFromFilter, dueDateFromFilter,
     projectFilters, pmSmFilters, componentFilters, alertFilters, typeFilters, statusQuery,
-    dataIssueFilter, requestingUnitFilters, ruleGroupFilters, debouncedSearch, page, markFilter, markedPmSmFilters,
+    dataIssueFilter, requestingUnitFilters, ruleGroupFilters, debouncedSearch, page, markFilter, retypedFilter, markedPmSmFilters,
   ]);
   useEffect(() => () => fetchAbortRef.current?.abort(), []);
 
@@ -1158,6 +1187,7 @@ function EpicAlerts15Screen() {
     setSearchDraft('');
     setActiveQuickFilter(null);
     setMarkFilter(null);
+    setRetypedFilter(false);
     setMarkedPmSmFilters([]);
     setSelectedLayerAnchor('');
     setCreatedDateFrom('');
@@ -1194,11 +1224,12 @@ function EpicAlerts15Screen() {
         && (requestingUnitFilters.length === 0 || (row.requestingUnit !== null && requestingUnitFilters.includes(row.requestingUnit)))
         && (ruleGroupFilters.length === 0 || (Boolean(row.ruleGroupName) && ruleGroupFilters.includes(row.ruleGroupName!)))
         && (!normalizedSearch || row.epicKey.toLocaleLowerCase('vi-VN').includes(normalizedSearch) || row.epicName.toLocaleLowerCase('vi-VN').includes(normalizedSearch))
+        && (!retypedFilter || Boolean(row.newEpicType))
         && matchesMarkFilter(row, markFilter, markedPmSmFilters, data?.viewerOwnerName ?? '', true);
     // Epics with T1 (T0 newest, T1 newest, Epic A→Z), then those without T1 (T0 newest, Epic A→Z) — owner 2026-11-10,
     // the same order as the paged SQL (EPIC_LIST_ORDER_SQL).
     }).sort(compareEpicListRows);
-  }, [data?.mode, data?.viewerOwnerName, rows, projectFilters, pmSmFilters, componentFilters, alertFilters, typeFilters, statusFilters, dataIssueFilter, requestingUnitFilters, ruleGroupFilters, search, markFilter, markedPmSmFilters]);
+  }, [data?.mode, data?.viewerOwnerName, rows, projectFilters, pmSmFilters, componentFilters, alertFilters, typeFilters, statusFilters, dataIssueFilter, requestingUnitFilters, ruleGroupFilters, search, retypedFilter, markFilter, markedPmSmFilters]);
   const filteredRows = useMemo(
     () => (data?.mode === 'paged' || markFilter ? indexRows : indexRows.filter((row) => !row.mark?.isHidden)),
     [data?.mode, indexRows, markFilter],
@@ -1324,6 +1355,7 @@ function EpicAlerts15Screen() {
     for (const group of ruleGroupFilters) query.append('ruleGroup', group);
     if (search.trim()) query.set('search', search.trim());
     if (markFilter) query.set('markFilter', markFilter);
+    if (retypedFilter) query.set('retyped', '1');
     if (deepLinkFilters.newFailScope) query.set('newFailScope', deepLinkFilters.newFailScope);
     if (markFilter === 'MARKED' && markedPmSmFilters.length > 0) query.set('markedPmSm', markedPmSmFilters.join(','));
     if (viewAsUserId) query.set('viewAsUserId', viewAsUserId);
@@ -1491,13 +1523,15 @@ function EpicAlerts15Screen() {
         <SearchableMultiSelect
           ariaLabel="Loại Epic"
           allLabel="Loại Epic"
+          pinnedValues={VALID_EPIC_COMPLEXITIES_LIST}
           options={EPIC_COMPLEXITY_TYPES}
           value={typeFilters}
           onChange={(values) => { setTypeFilters(values); setPage(1); }}
         />
-        <ToolbarMultiSelect
+        <SearchableMultiSelect
           ariaLabel="Status"
           allLabel="Status"
+          pinnedValues={PINNED_STATUS_FILTER_VALUES}
           options={statusOptions}
           value={statusFilters}
           onChange={(values) => { setStatusFilters(values); setActiveQuickFilter(null); setPage(1); }}
@@ -1573,6 +1607,7 @@ function EpicAlerts15Screen() {
           <QuickFilterButton active={activeQuickFilter === 'IN_PO'} icon={FolderSimple} label="Epics in PO" onClick={handleInPoQuickFilter} tooltip="Lọc các Epic có status thuộc: To Do, In PO, Released" />
           <QuickFilterButton active={activeQuickFilter === 'NOT_IN_PO'} icon={Sparkle} label="not Epics in PO" onClick={handleNotInPoQuickFilter} tooltip="Lọc các Epic ở tất cả trạng thái trừ: Cancelled, To Do, In PO, Released" />
           <QuickFilterButton active={markFilter === 'HIDDEN'} icon={EyeSlash} label="Hidden epics" onClick={() => handleMarkQuickFilter('HIDDEN')} tooltip="Lọc các Epic bạn đã ẩn khỏi danh sách của bạn (người khác vẫn thấy các Epic này)" />
+          <QuickFilterButton active={retypedFilter} icon={Swap} label="Epic đã chuyển type" onClick={() => { setRetypedFilter(v => !v); setPage(1); }} tooltip="Lọc các Epic đã bị chuyển type CTNB/YCPT trên Jira nhưng giữ nguyên epic key (new_epic_type khác rỗng)" />
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0 ml-auto">
@@ -1720,11 +1755,11 @@ function EpicAlerts15Screen() {
         <TableContainer className="ttm-epic-table-wrap">
           {/* Fluid responsive layout: Epic column absorbs flexible remaining width,
               while metric, date and status columns are snug and centered with min-widths. */}
-          <Table className={`ttm-align-top w-full ${allColumnsCollapsed ? 'ttm-table-compact' : 'min-w-[1200px]'}`}>
+          <Table className={`ttm-align-top w-full ${compact ? 'ttm-table-compact' : 'min-w-[1200px]'}`}>
             <THead>
               <TR>
                 <TH className="ttm-col-index text-center align-top" title="Số thứ tự dòng trên bảng đang hiển thị">#</TH>
-                <TH className={`ttm-epic-col-sticky ttm-col-border-right text-left align-top ${allColumnsCollapsed ? 'min-w-[160px]' : 'min-w-[200px]'}`} title="issues.issue_key / issues.issue_name">EPIC</TH>
+                <TH className={`ttm-epic-col-sticky ttm-col-border-right text-left align-top ${compact ? 'min-w-[160px]' : 'min-w-[200px]'}`} title="issues.issue_key / issues.issue_name">EPIC</TH>
                 <TH className="ttm-cw-shrink ttm-col-tight w-[1%] min-w-[44px] text-center align-top" title="Epic có comment (cờ: cam = Giao việc To do, xanh lá = Done) và/hoặc bạn đã ẩn (mắt gạch chéo) — bấm để mở Review Notes">REVIEW</TH>
                 <TH className="ttm-cw-scoring ttm-col-tight w-[1%] min-w-[120px] ttm-col-border-right text-left align-top" title="Tính toán (alertLevel) — không lưu trực tiếp trong CSDL">SCORING</TH>
                 <TH className="ttm-cw-pass ttm-col-tight w-[1%] min-w-[38px] text-center align-top ttm-col-pass" title="Đánh giá kết quả TTM-CNTT (QLDA): Đạt (xanh) / Fail (orange); bên dưới là TTM-E2E: Đạt (xanh dương nhạt) / Fail (nâu nhạt)">PASS</TH>
@@ -1776,12 +1811,16 @@ function EpicAlerts15Screen() {
                         title={`Thông tin Epic — Lớp dữ liệu: ${formatDate(row.dataLayerDate)}${isTtmExcluded ? ' (Không tính TTM)' : ''}`}
                       >
                         {isTtmExcluded ? `(${row.epicKey})` : row.epicKey}
+                        {row.newEpicType ? ` -> ${row.newEpicType}` : ''}
                       </button>
                       {row.epicName && (
-                        <span className="ttm-epic-summary" title={row.epicName}>{truncateSummary(row.epicName, allColumnsCollapsed ? 50 : 60)}</span>
+                        <span className="ttm-epic-summary" title={row.epicName}>{truncateSummary(row.epicName, compact ? 50 : 60)}</span>
                       )}
                       {(row.epicType || row.ownerName) && (
-                        <span className="ttm-project-tag">{row.epicType ? `${row.epicType}. ` : ''}PM/SM: {row.ownerName || '-'}</span>
+                        <span className="ttm-project-tag">
+                          {row.epicType ? `${row.epicType}. ` : ''}PM/SM: {row.ownerName || '-'}
+                          {` — TTM-CNTT/E2E: ${row.ttmCnttTargetWorkingDays}/${row.ttmE2eTargetWorkingDays} ngày.`}
+                        </span>
                       )}
                       {row.missingStandardInfo.filter((item) => item !== 'Start Date').length > 0 && (
                         <span>
@@ -1805,12 +1844,12 @@ function EpicAlerts15Screen() {
                     {isMissingCore ? (
                       <TD className="w-[1%] ttm-metric na text-left align-top px-1.5">Không tính được</TD>
                     ) : (
-                      <TtmCnttStrips compact={allColumnsCollapsed} row={row} />
+                      <TtmCnttStrips compact={compact} row={row} />
                     )}
                     {/* TTM-E2E: T0 (Idea Approved → Jira creation date) always resolves — independent
                         of Start Date, so this renders the same whether or not the Epic is missing
                         Start Date (see e2eGeometry in epic-row-geometry.ts). */}
-                    <TtmE2eStrips compact={allColumnsCollapsed} row={row} />
+                    <TtmE2eStrips compact={compact} row={row} />
                     <TD className="ttm-col-tight ttm-col-status w-[1%] text-left align-top whitespace-nowrap px-1.5"><StatusBadge status={row.currentStatus} />{row.changeSince && <ChangeSinceNote row={row} />}</TD>
                     <StartDateCell date={row.stages.release.baselineSourceDate} icon={CaretRight} isCollapsed={collapsedColumns.has('START_E2E')} label="T0" />
                     <StartDateCell date={isMissingCore ? null : row.t1StartDate} icon={CaretLineRight} isCollapsed={collapsedColumns.has('START_DATE')} label="T1" />
@@ -1819,11 +1858,11 @@ function EpicAlerts15Screen() {
                       <TD colSpan={5} className="ttm-metric na whitespace-normal text-left align-top">Chưa thể tính lịch TTM-CNTT (QLDA) do thiếu dữ liệu bắt buộc.</TD>
                     ) : (
                       <>
-                        <CollapsiblePhaseCell cell={row.stages.design} isCollapsed={collapsedColumns.has('DESIGN')} laterPhaseDone={laterPhaseDoneFor(row, 'early')} />
-                        <CollapsiblePhaseCell cell={row.stages.dev} isCollapsed={collapsedColumns.has('DEV')} laterPhaseDone={laterPhaseDoneFor(row, 'early')} />
-                        <CollapsiblePhaseCell cell={row.stages.test} isCollapsed={collapsedColumns.has('TEST')} laterPhaseDone={laterPhaseDoneFor(row, 'early')} />
-                        <CollapsiblePhaseCell cell={row.stages.pentest} isCollapsed={collapsedColumns.has('PENTEST')} laterPhaseDone={laterPhaseDoneFor(row, 'pentest')} />
-                        <PhaseStageCell cell={row.stages.r4golive} actualDateText={row.r4gDate} laterPhaseDone={laterPhaseDoneFor(row, 'r4golive')} />
+                        <CollapsiblePhaseCell cell={row.stages.design} isCollapsed={collapsedColumns.has('DESIGN')} laterPhaseDone={laterPhaseDoneFor(row, 0)} />
+                        <CollapsiblePhaseCell cell={row.stages.dev} isCollapsed={collapsedColumns.has('DEV')} laterPhaseDone={laterPhaseDoneFor(row, 1)} />
+                        <CollapsiblePhaseCell cell={row.stages.test} isCollapsed={collapsedColumns.has('TEST')} laterPhaseDone={laterPhaseDoneFor(row, 2)} />
+                        <CollapsiblePhaseCell cell={row.stages.pentest} isCollapsed={collapsedColumns.has('PENTEST')} laterPhaseDone={laterPhaseDoneFor(row, 3)} />
+                        <PhaseStageCell cell={row.stages.r4golive} actualDateText={row.r4gDate} actualDateSuffix={row.epicExtraDay > 0 ? `(+${row.epicExtraDay})` : undefined} laterPhaseDone={laterPhaseDoneFor(row, 4)} />
                       </>
                     )}
                     {/* Release: T0-based baseline, always resolves independent of Start Date. */}

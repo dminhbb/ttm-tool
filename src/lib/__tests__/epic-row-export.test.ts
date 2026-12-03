@@ -17,6 +17,7 @@ function makeRow(overrides: Partial<EpicAlertRowExport>): EpicAlertRowExport {
     epicKey: 'MO-1',
     epicName: 'Epic mẫu',
     epicType: null,
+    epicExtraDay: 0,
     hasAlertHistory: false,
     hasDataAnomaly: false,
     dataAnomalyViolations: [],

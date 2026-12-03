@@ -38,6 +38,7 @@ function parseCacheFilters(searchParams: URLSearchParams, viewerUserId: number):
     search: searchParams.get('search') || undefined,
     markFilter: ['HIDDEN', 'MARKED', 'MINE'].includes(searchParams.get('markFilter') ?? '') ? (searchParams.get('markFilter') as 'HIDDEN' | 'MARKED' | 'MINE') : undefined,
     markedPmSm: csv('markedPmSm'),
+    retyped: searchParams.get('retyped') === '1',
     viewerUserId,
   };
 }

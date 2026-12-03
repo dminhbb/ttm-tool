@@ -25,6 +25,7 @@ Quy tắc:
 | TTM Calculator | Tính mốc, calculator, R4G, golive | `src/app/ttm-calculator/`, `src/lib/ttm-calculator*.ts` | [ttm-calculator](features/ttm-calculator.md) |
 | Bản tin | News letter | `src/app/news-letter/`, `src/lib/news-letter/` | [news-letter](features/news-letter.md) |
 | MCP, SSO | MCP tool, OAuth, SSO | `src/lib/mcp-*.ts`, `src/app/api/mcp/`, `src/lib/sso-service.ts` | Chưa có |
+| Góc Pet (game) | Pet, trứng, con giáp, avatar pet, heartbeat 10 phút, Bảng tin game | `src/app/goc-pet/`, `src/app/api/game/`, `src/modules/game/`, `src/components/game/` | [goc-pet](features/goc-pet.md) |
 
 Tài liệu nền dùng chung cho mọi card: `AGENTS.md` (môi trường, quy tắc bắt buộc), `BRD_INDEX_FOR_AI_AGENT.md`,
 `docs/database-erd.md` (bảng DB), `docs/architecture/PMS-HLAD.md`.

@@ -847,39 +847,41 @@
     <!-- ============================================================ 7 -->
     <section class="chapter" id="tinh-nang-khac">
       <h2><span class="num">7</span>Tính năng quản trị &amp; tính năng khác</h2>
-      <p class="lead">Nhóm "Quản trị" trên menu gồm 2 cấp: <b>Admin: Cấu hình ứng dụng</b> (ADMIN trở lên, SUPERVISOR chỉ xem) và <b>SuperAdmin: Quản trị hệ thống</b> (chỉ SUPERADMIN).</p>
+      <p class="lead">Menu trái được gom theo <b>module</b> (02/12/2026): "module TTM" (icon calendar-star), "module PMS" (icon list-star, khung trống chưa build) và "Quản trị hệ thống" (chỉ SUPERADMIN). "Bản tin" và avatar user đứng riêng. Submenu mở khi hover chuột.</p>
 
-      <h3>7.1. Admin: Cấu hình ứng dụng</h3>
+      <h3>7.1. module TTM</h3>
+      <p>Gồm các màn hình nghiệp vụ của module TTM (page title có tiền tố <code>TTM/ </code>):</p>
       <div class="table-wrap"><table>
         <thead><tr><th>Chức năng</th><th>Mô tả</th></tr></thead>
         <tbody>
-          <tr><td><b>Quản lý User</b> <code>/admin/users</code></td><td>Tạo/sửa user đơn lẻ hoặc hàng loạt; gán role, Domain, dự án PM/SM và giới hạn theo Component; tab <b>Quyền xem</b> cấp quyền chỉ-xem dự án/Epic; cấp lại mật khẩu; duyệt đăng ký mới.</td></tr>
-          <tr><td><b>Quản lý Dự án</b> <code>/admin/projects</code></td><td>Danh mục dự án (Project Key Jira cố định), gán Domain, cờ Time to Market, import hàng loạt từ CSV.</td></tr>
-          <tr><td><b>Quản lý Domain</b> <code>/admin/domains</code></td><td>Domain nghiệp vụ và danh sách dự án thuộc Domain (quyết định phạm vi xem của ADMIN).</td></tr>
-          <tr><td><b>Cấu hình cảnh báo</b> <code>/admin/status-alert-rules</code></td><td>Tiêu chí Time to Market (ngân sách TTM-CNTT/E2E theo loại Epic, nhiều Bộ ngân sách), mốc Cảnh báo muộn theo % ngân sách và status, Phạm vi dữ liệu cho TTM.</td></tr>
-          <tr><td><b>Epic ngoại lệ</b></td><td>Danh sách Epic loại khỏi mọi phép tính TTM (định dạng <code>KEY:EPIC-1,EPIC-2</code>, có kiểm tra cú pháp).</td></tr>
-          <tr><td><b>Cấu hình ứng dụng</b></td><td>Ngày nghỉ và ngày làm bù (tính ngày làm việc), ánh xạ Issue Type của Subtask sang vai trò BA/DEV/TEST/PM để xác định hoàn thành pha.</td></tr>
+          <tr><td><b>Epic Report</b> <code>/reports</code></td><td>Báo cáo Epic, chọn lớp dữ liệu và điều kiện lọc.</td></tr>
+          <tr><td><b>TTM Dashboard 2</b> <code>/ttm-dashboard-2</code></td><td>Biểu đồ phễu luồng dữ liệu và quy tắc lọc Epic (trang đăng nhập mặc định).</td></tr>
+          <tr><td><b>Quản trị Epic</b> <code>/epic-alerts-15</code></td><td>Bảng danh sách Epic với đánh giá TTM-CNTT/E2E, ngân sách, cảnh báo, phạm vi dữ liệu.</td></tr>
+          <tr><td><b>Chuẩn hoá dữ liệu</b> <code>/data-normalization</code></td><td>Danh sách Epic có Sai lệch dữ liệu / cần bổ sung thông tin, kèm khuyến nghị sửa cho PM/SM.</td></tr>
+          <tr><td><b>TTM Calculator</b> <code>/ttm-calculator</code></td><td>Công cụ tính toán các giai đoạn của Epic.</td></tr>
+          <tr><td><b>Cấu hình module TTM</b> (flyout level 3)</td><td>Quản lý User · Quản lý Dự án · Quản lý Domain · Cấu hình cảnh báo · Epic ngoại lệ · Cấu hình ứng dụng · Rule Management (dồn từ group cũ "Admin: Cấu hình ứng dụng" + "Rule Management").</td></tr>
         </tbody>
       </table></div>
 
-      <h3>7.2. SuperAdmin: Quản trị hệ thống</h3>
+      <h3>7.2. module PMS</h3>
+      <p>Khung sẵn để đổ chức năng module PMS sau này (icon list-star): <b>Danh mục dự án</b> và <b>Cấu hình module PMS</b> — hiện đang là item trống "Sắp có" (chưa build).</p>
+
+      <h3>7.3. Quản trị hệ thống</h3>
       <div class="table-wrap"><table>
         <thead><tr><th>Chức năng</th><th>Mô tả</th></tr></thead>
         <tbody>
           <tr><td><b>Nguồn dữ liệu</b> <code>/</code></td><td>Import CSV + nhật ký import · Quản lý Component · Từ chối import (ngày A/B, danh sách, xoá dữ liệu còn tồn) · Dọn lịch sử (công tắc an toàn, giới hạn số dòng mỗi lượt) · Theo dõi cache (trạng thái, nút Tạo lại cache).</td></tr>
           <tr><td><b>Sao lưu / Phục hồi</b> <code>/admin/database</code></td><td>Xuất file SQL theo khoảng lớp dữ liệu hoặc theo danh sách bảng; nhập lại bằng upsert theo khoá chính (tối đa 50 MB).</td></tr>
           <tr><td><b>Ma trận phân quyền</b> <code>/admin/permissions</code></td><td>Quyền Xem/Thêm/Sửa/Xoá cho từng cặp (chức năng, role); quyền Xem có hiệu lực trên menu, URL, API và MCP.</td></tr>
-          <tr><td><b>Rule Management</b> <code>/admin/rule-management</code></td><td>Quản lý Nhóm rule: điều kiện ngày / TTM-applied, thứ tự ưu tiên, Bật/Tắt/Kế thừa từng rule; cảnh báo xung đột; <b>xem trước tác động</b> trước khi lưu; lịch sử thay đổi.</td></tr>
           <tr><td><b>Quản trị hệ thống</b> (popup)</td><td>Banner thông báo · Popup quảng cáo · API key cho SSO · Cấu hình Jira (link mở Epic) · MCP Server · Lead view cho tất cả user.</td></tr>
+          <tr><td><b>Thống kê truy cập</b> <code>/visit-stats</code></td><td>Lượt truy cập và tương tác theo user, màn hình, chu kỳ thời gian; tự gộp dữ liệu cũ.</td></tr>
         </tbody>
       </table></div>
 
-      <h3>7.3. Tính năng khác</h3>
+      <h3>7.4. Tính năng khác</h3>
       <div class="grid-2">
-        <div class="card"><h4>Chuẩn hoá dữ liệu <code>/data-normalization</code></h4><p>Danh sách Epic có Sai lệch dữ liệu / cần bổ sung thông tin, kèm khuyến nghị sửa cụ thể cho PM/SM.</p></div>
         <div class="card"><h4>MCP Server <code>/api/mcp</code></h4><p>Kết nối AI chatbot (Claude, …) bằng Personal Access Token hoặc OAuth. Các tool: danh sách/chi tiết Epic, số liệu Dashboard, logic cảnh báo, tra cứu Tài liệu sản phẩm — luôn theo phạm vi quyền và Ma trận phân quyền của người gọi.</p></div>
         <div class="card"><h4>SSO &amp; API key</h4><p>Ứng dụng khác đăng nhập liên kết qua luồng Authorization Code (mã sống 5 phút), quản lý client bằng API key.</p></div>
-        <div class="card"><h4>Thống kê truy cập <code>/visit-stats</code></h4><p>Lượt truy cập và tương tác theo user, màn hình, chu kỳ thời gian; tự gộp dữ liệu cũ.</p></div>
         <div class="card"><h4>Thông báo trong ứng dụng</h4><p>Banner thông báo, popup quảng cáo (có chế độ bắt buộc xem), popup nhắc việc được giao, toast cảnh báo "cần tạo lại cache".</p></div>
         <div class="card"><h4>Tài liệu sản phẩm <code>/docs/product</code></h4><p>Tài liệu nghiệp vụ đầy đủ trong ứng dụng (rule, công thức, màn hình), kèm popup "Logic cảnh báo" và "Logic xử lý dữ liệu".</p></div>
       </div>

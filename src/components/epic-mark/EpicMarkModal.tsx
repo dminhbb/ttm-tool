@@ -18,6 +18,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Modal } from '@/components/ui/Modal';
 import { showToast } from '@/components/ui/Toast';
 import { Tooltip } from '@/components/ui/Tooltip';
+import { UserAvatar } from '@/components/game/UserAvatar';
 import type { EpicBrowserSummary } from '@/lib/epic-browser-service';
 import {
   EPIC_COMMENT_MAX_LENGTH, formatCommentStamp, normalizeCommentText, type EpicCommentEntry, type EpicTaskStatus,
@@ -159,7 +160,15 @@ function generalRows(summary: EpicBrowserSummary | null): InfoRow[] {
     { icon: CalendarBlank, label: 'Ngày bắt đầu (T1)', value: formatDate(summary?.startDate) },
     // Epic_Real_Start_Date of the crawl tool (V16.1, 2026-11-04).
     { icon: CalendarBlank, label: 'Actual Start Date', value: formatDate(summary?.epicRealStartDate) },
-    { icon: FlagCheckered, label: 'R4G Date', value: formatDate(summary?.r4gDate) },
+    { icon: FlagCheckered, label: 'R4G Date', value: (
+      <span>
+        {formatDate(summary?.r4gDate)}
+        {/* "Epic extra day(s)" (REQ-20261130-06): "(+N)" bổ nghĩa cạnh R4G Date khi epic_extra_day > 0. */}
+        {summary && summary.epicExtraDay != null && summary.epicExtraDay > 0 ? <span className="ttm-strip-extra">(+{summary.epicExtraDay})</span> : null}
+      </span>
+    ) },
+    // "Epic extra day(s)" (REQ-20261130-06) — ngay dưới R4G Date vì bổ nghĩa cho nó; hiện cả khi = 0.
+    { icon: CalendarPlus, label: 'Epic extra day(s)', value: summary ? String(summary.epicExtraDay ?? 0) : null },
     { icon: CalendarX, label: 'Due Date', value: formatDate(summary?.dueDate) },
     { icon: CalendarCheck, label: 'Ngày duyệt YT (T0)', value: formatDate(summary?.ideaApprovedDate) },
     // Change_ID / Change_ID_AMT (2026-11-09, rule "Thiếu Change ID").
@@ -235,9 +244,15 @@ function CommentThread({ comments, disabled, onDelete }: { comments: EpicComment
     <ol className="m-0 list-none space-y-4 p-0">
       {comments.map((comment) => (
         <li className="flex gap-3" key={comment.id}>
-          <span aria-hidden="true" className={cn('flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-bold uppercase', avatarTone(comment.userName))}>
-            {comment.userName.trim().charAt(0) || '?'}
-          </span>
+          <UserAvatar
+            userId={comment.isSystem ? null : comment.userId}
+            size={36}
+            fallback={(
+              <span aria-hidden="true" className={cn('flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-bold uppercase', avatarTone(comment.userName))}>
+                {comment.userName.trim().charAt(0) || '?'}
+              </span>
+            )}
+          />
           <div className="min-w-0 flex-1">
             <div className="text-[13px] font-bold leading-tight text-fb-text-primary">{comment.userName}</div>
             <div className="mt-0.5 text-[11px] tabular-nums text-fb-text-secondary">{formatCommentStamp(comment.createdAt)}</div>
@@ -602,7 +617,22 @@ export function EpicMarkModal({ epicKey, onChanged, onClose, viewAsUserId }: { e
 
   const title = (
     <span className="flex min-w-0 flex-col">
-      <span className="truncate">Thông tin Epic {epicKey}</span>
+      {/* REQ-20261130-05: "Thông tin epic {key}" dòng 1 (đậm — h2 Modal font-bold). Phần từ {combo} trở đi xuống
+          dòng 2, not bold (bọc font-normal), không truncate để hiện đủ ngày R4G mục tiêu:
+          "{combo} . TTM-CNTT/E2E: {x}/{y} . Start date: {start} -> R4G Date mục tiêu {baseline}". */}
+      <span className="truncate">Thông tin epic {epicKey}</span>
+      {(() => {
+        const combo = payload?.summary?.epicComplexityType?.trim() || null;
+        if (!combo) return null;
+        const cntt = payload?.summary?.ttmCnttBudgetWorkingDays;
+        const e2e = payload?.summary?.ttmE2eBudgetWorkingDays;
+        return (
+          // `whitespace-normal` đè h2 Modal đang `truncate` (nowrap) để dòng combo xuống dòng và hiện đủ.
+          <span className="block whitespace-normal font-normal">
+            {`${combo}  .  TTM-CNTT/E2E: ${cntt != null ? cntt : '-'}/${e2e != null ? e2e : '-'}  .  Start date: ${formatDate(payload?.summary?.startDate)} -> R4G Date mục tiêu ${formatDate(payload?.summary?.targetR4gDate)}`}
+          </span>
+        );
+      })()}
       {payload && (
         <span className="flex min-w-0 items-center gap-1 text-xs font-medium text-fb-text-secondary">
           <span className="truncate">{[payload.summary?.projectName, payload.epicName].filter(Boolean).join(' / ')}</span>
@@ -636,12 +666,16 @@ export function EpicMarkModal({ epicKey, onChanged, onClose, viewAsUserId }: { e
           : 'Đang xem dưới quyền người khác: chỉ hiển thị trạng thái ẩn của người đó, không ẩn hộ được.'}
         onChange={(next) => void handleHiddenToggle(next)}
       />
-      <TaskSwitch
-        disabled={saving || !payload.canToggleTask}
-        done={taskDone}
-        info={taskInfo}
-        onChange={(next) => void handleTaskToggle(next)}
-      />
+      {/* REQ-20261130-05: chỉ hiện toggle "Giao việc" khi Epic đã được giao việc bằng comment (có ≥1 comment =
+          cờ giao việc đã dựng); Epic chưa giao việc thì ẩn toggle. */}
+      {payload.comments.length > 0 && (
+        <TaskSwitch
+          disabled={saving || !payload.canToggleTask}
+          done={taskDone}
+          info={taskInfo}
+          onChange={(next) => void handleTaskToggle(next)}
+        />
+      )}
     </div>
   );
 

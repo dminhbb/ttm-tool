@@ -39,7 +39,12 @@ function parseUser(body: unknown, requirePassword: boolean): { error: string } |
   const username = extractUsername(rawEmail);
   const email = normalizeUsername(rawEmail);
   if (!USERNAME_PATTERN.test(username) || (hasDomain && !/^[^\s@]+@mbbank\.com\.vn$/i.test(rawEmail)) || body.fullName.trim().length === 0 || body.fullName.trim().length > 255 || !USER_ROLES.includes(body.role as UserRole)) return { error: 'Username/Email MB Bank, họ tên hoặc role không hợp lệ.' };
-  if (requirePassword && (typeof body.password !== 'string' || !validatePassword(body.password).isValid)) return { error: validatePassword(typeof body.password === 'string' ? body.password : '').error ?? PASSWORD_REQUIREMENTS_GUIDE };
+  if (requirePassword && typeof body.password === 'string') {
+    const passwordResult = validatePassword(body.password);
+    if (!passwordResult.isValid) return { error: passwordResult.error ?? PASSWORD_REQUIREMENTS_GUIDE };
+  } else if (requirePassword) {
+    return { error: PASSWORD_REQUIREMENTS_GUIDE };
+  }
   const projectIds = [...new Set(body.projectIds)];
   const projectComponents = parseProjectComponents(body.projectComponents, projectIds);
   if (projectComponents === null) return { error: 'Dữ liệu Components theo Dự án không hợp lệ.' };

@@ -13,9 +13,9 @@ export interface AppScreenInfo {
 
 export const PAGE_HEADERS: Record<string, AppScreenInfo> = {
   '/': { subtitle: 'Kiểm tra và quản lý các lớp dữ liệu Jira nhập vào TTM Monitor', title: 'Quản trị nguồn dữ liệu' },
-  '/ttm-dashboard-2': { subtitle: 'Biểu đồ phễu luồng dữ liệu và quy tắc lọc Epic', title: 'TTM dashboard 2' },
-  '/epic-alerts-15': { subtitle: 'Cảnh báo TTM-CNTT (QLDA) theo giai đoạn DESIGN/DEV/TEST/PENTEST/R4GOLIVE', title: 'Quản trị Epic' },
-  '/data-normalization': { subtitle: 'Danh sách Epic cần chuẩn hoá dữ liệu theo từng rule Sai lệch dữ liệu', title: 'Chuẩn hoá dữ liệu' },
+  '/ttm-dashboard-2': { subtitle: 'Biểu đồ phễu luồng dữ liệu và quy tắc lọc Epic', title: 'TTM/ TTM dashboard 2' },
+  '/epic-alerts-15': { subtitle: 'Cảnh báo TTM-CNTT (QLDA) theo giai đoạn DESIGN/DEV/TEST/PENTEST/R4GOLIVE', title: 'TTM/ Quản trị Epic' },
+  '/data-normalization': { subtitle: 'Danh sách Epic cần chuẩn hoá dữ liệu theo từng rule Sai lệch dữ liệu', title: 'TTM/ Chuẩn hoá dữ liệu' },
   '/admin/domains': { subtitle: 'Quản lý danh mục Domain nghiệp vụ', title: 'Quản lý Domain' },
   '/admin/projects': { subtitle: 'Quản lý danh mục Dự án và mapping với Domain', title: 'Quản lý Dự án' },
   '/admin/holidays': { subtitle: 'Cấu hình ngày nghỉ dùng để tính ngày làm việc', title: 'Cấu hình ngày nghỉ' },
@@ -24,11 +24,13 @@ export const PAGE_HEADERS: Record<string, AppScreenInfo> = {
   '/admin/database': { subtitle: 'Export/Import dữ liệu ứng dụng dưới dạng file SQL', title: 'Sao lưu / Phục hồi dữ liệu' },
   '/admin/permissions': { subtitle: 'Cấu hình quyền Xem/Thêm/Sửa/Xóa theo vai trò cho từng chức năng', title: 'Ma trận phân quyền' },
   '/admin/rule-management': { subtitle: 'Nhóm rule theo mốc ngày Epic và bộ rule cảnh báo / đánh giá áp dụng cho từng nhóm', title: 'Rule Management' },
-  '/ttm-calculator': { subtitle: 'Công cụ tính toán các giai đoạn của Epic', title: 'TTM Calculator' },
+  '/ttm-calculator': { subtitle: 'Công cụ tính toán các giai đoạn của Epic', title: 'TTM/ TTM Calculator' },
   '/visit-stats': { subtitle: 'Lượt đăng nhập và lượt sử dụng các màn hình chức năng trên hệ thống', title: 'Thống kê truy cập' },
-  '/reports': { subtitle: 'Lựa chọn lớp dữ liệu và các điều kiện lọc', title: 'Báo cáo Epic (beta 2)' },
+  '/goc-pet': { subtitle: 'Ấp trứng, nuôi pet 12 con giáp cùng cả phòng', title: 'Game Center/ Góc Pet 🐾' },
+  '/reports': { subtitle: 'Lựa chọn lớp dữ liệu và các điều kiện lọc', title: 'TTM/ Báo cáo Epic (beta 2)' },
   // Also the header of /news-letter/<id>, /news-letter/new and /news-letter/<id>/edit (AppShell looks it up by prefix).
   '/news-letter': { subtitle: 'Bài viết và thông báo gửi tới người dùng TTM Monitor', title: 'Bản tin' },
+  '/change-log': { subtitle: 'Ghi chú các thay đổi phiên bản theo ngày', title: 'Release Notes' },
   '/no-access': { subtitle: 'Vai trò của bạn chưa được cấp quyền Xem màn hình nào', title: 'Chưa có quyền truy cập' },
   '/docs/product': { subtitle: 'Tài liệu trình bày và đào tạo về hệ thống TTM Monitor', title: 'Tài liệu sản phẩm' },
 

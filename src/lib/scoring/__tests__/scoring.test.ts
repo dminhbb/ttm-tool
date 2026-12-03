@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { BADGES, BADGE_BY_ID, BADGE_LIST, FINDING_GROUPS, SCORING_AXES, SUPPRESSIONS } from '../catalog';
 import type { BadgeId } from '../catalog';
-import { addWorkingDays, diffWorkingDays, toIsoDate } from '../dates';
+import { addWorkingDays, addWorkingDaysIfPositive, diffWorkingDays, toIsoDate } from '../dates';
 import { compareWorkflowStatus, deriveMetrics, STATUS_INDEX, workflowStatusIndex } from '../derive';
 import { resolveScoringParameters } from '../parameters';
 import { hasDataAnomalyBadge, scoreEpic } from '../score-epic';
@@ -59,6 +59,13 @@ describe('dates', () => {
     assert.equal(diffWorkingDays('2026-08-21', '2026-08-03', NO_HOLIDAYS), -14);
     assert.equal(toIsoDate('2026-07-20 10:23:00+07'), '2026-07-20');
   });
+
+  it('addWorkingDaysIfPositive (REQ-20261130-06): chỉ cộng extra khi date khác null và extra > 0, ngược lại trả nguyên', () => {
+    assert.equal(addWorkingDaysIfPositive('2026-08-18', 2, NO_HOLIDAYS), '2026-08-20');
+    assert.equal(addWorkingDaysIfPositive('2026-08-18', 0, NO_HOLIDAYS), '2026-08-18');
+    assert.equal(addWorkingDaysIfPositive('2026-08-18', -3, NO_HOLIDAYS), '2026-08-18');
+    assert.equal(addWorkingDaysIfPositive(null, 5, NO_HOLIDAYS), null);
+  });
 });
 
 describe('TTM-CNTT', () => {
@@ -66,6 +73,14 @@ describe('TTM-CNTT', () => {
 
   it('Target_CNTT = T1 +wd (N − 1) — Start Date is day 1', () => {
     assert.equal(deriveMetrics(makeFacts(), ctx).cnttTargetDate, '2026-08-21');
+  });
+
+  it('epic_extra_day (REQ-20261130-06): normalized ≥ 0 in DerivedMetrics, and does NOT move the displayed Target', () => {
+    assert.equal(deriveMetrics(makeFacts({ epicExtraDay: 5 }), ctx).epicExtraDay, 5);
+    assert.equal(deriveMetrics(makeFacts({ epicExtraDay: null }), ctx).epicExtraDay, 0);
+    assert.equal(deriveMetrics(makeFacts({ epicExtraDay: -3 }), ctx).epicExtraDay, 0);
+    // Target hiển thị giữ nguyên (dời ngày kết thúc thực tế, không dời Target).
+    assert.equal(deriveMetrics(makeFacts({ epicExtraDay: 5 }), ctx).cnttTargetDate, '2026-08-21');
   });
 
   it('asOf boundaries around Target without R4G: last day on time, next day Fail', () => {
@@ -190,6 +205,19 @@ describe('TTM-CNTT', () => {
     assert.ok(card.findings.some((item) => item.badge === 'CNTT_FAIL' && item.suppressedBy?.includes('SCOPE_CNTT_OUT')));
     assert.equal(card.indexMembership.ttm.counted, false);
   });
+
+  it('epic_extra_day (REQ-20261130-06): cộng extra ngày làm việc vào R4G Date rồi so với Target cũ — chỉ còn FAIL khi (r4gDate + extra) > target', () => {
+    // Target_CNTT = 2026-08-21 (CT-Lv12, start 2026-08-03 + 14 wd). asOf = 2026-09-01 nên R4G đã qua, không bị R8.
+    // extra = 0: r4gDate sớm hơn target vẫn Đạt (không đổi so với trước).
+    assert.ok(active(makeFacts({ r4gDate: '2026-08-20', status: 'R4GOLIVE' }), makeContext()).has('CNTT_PASS'));
+    assert.ok(!active(makeFacts({ r4gDate: '2026-08-20', status: 'R4GOLIVE' }), makeContext()).has('CNTT_FAIL'));
+    // extra = 2, r4gDate = 2026-08-18: (18 + 2 wd) = 2026-08-20 ≤ target → vẫn Đạt.
+    assert.ok(active(makeFacts({ r4gDate: '2026-08-18', epicExtraDay: 2, status: 'R4GOLIVE' }), makeContext()).has('CNTT_PASS'));
+    // extra = 2, r4gDate = 2026-08-19: (19 + 2 wd) = 2026-08-21 = target → vẫn Đạt.
+    assert.ok(active(makeFacts({ r4gDate: '2026-08-19', epicExtraDay: 2, status: 'R4GOLIVE' }), makeContext()).has('CNTT_PASS'));
+    // extra = 2, r4gDate = 2026-08-20: (20 + 2 wd) = 2026-08-24 > target → Fail.
+    assert.ok(active(makeFacts({ r4gDate: '2026-08-20', epicExtraDay: 2, status: 'R4GOLIVE' }), makeContext()).has('CNTT_FAIL'));
+  });
 });
 
 describe('TTM-E2E', () => {
@@ -227,6 +255,14 @@ describe('TTM-E2E', () => {
     const codes = active(makeFacts({ ideaApprovedDate: null }), makeContext());
     assert.ok(codes.has('E2E_BASELINE_FROM_JIRA_CREATED'));
     assert.ok(codes.has('REC_FILL_IDEA_APPROVED_DATE'));
+  });
+
+  it('epic_extra_day (REQ-20261130-06): cộng extra ngày làm việc vào ngày kết thúc rồi so với Target cũ — chỉ còn FAIL khi (end + extra) > target', () => {
+    // Target_E2E = 2026-08-21 (T0 2026-07-27 + 19 wd). end = r4gDate; asOf = 2026-09-01 nên end quá khứ, không bị R8/R10.
+    // extra = 2, end = 2026-08-19: (19 + 2 wd) = 2026-08-21 = target → Đạt.
+    assert.ok(active(makeFacts({ r4gDate: '2026-08-19', epicExtraDay: 2, status: 'R4GOLIVE' }), makeContext()).has('E2E_PASS'));
+    // extra = 2, end = 2026-08-20: (20 + 2 wd) = 2026-08-24 > target → Fail.
+    assert.ok(active(makeFacts({ r4gDate: '2026-08-20', epicExtraDay: 2, status: 'R4GOLIVE' }), makeContext()).has('E2E_FAIL'));
   });
 });
 

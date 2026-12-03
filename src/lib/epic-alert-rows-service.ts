@@ -63,6 +63,7 @@ function buildBaseRow(entry: EpicAlertEntry, card: EpicScorecard, releasedDone: 
     epicKey: row.epicKey,
     epicName: row.epicName,
     epicType: entry.complexity,
+    newEpicType: row.newEpicType ?? null,
     hasAlertHistory: entry.hasAlertHistory,
     hasDataAnomaly: false,
     dataAnomalyViolations: [],
@@ -99,6 +100,8 @@ function buildBaseRow(entry: EpicAlertEntry, card: EpicScorecard, releasedDone: 
     ttmE2eElapsedWorkingDays: e2e.elapsedWorkingDays,
     ttmE2eTargetWorkingDays: e2e.targetWorkingDays,
     ttmCnttStatusMismatch: false,
+    // "Epic extra day(s)" (REQ-20261130-06) — normalized ≥ 0.
+    epicExtraDay: Math.max(0, derived.epicExtraDay ?? 0),
   };
 }
 

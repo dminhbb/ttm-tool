@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import localFont from 'next/font/local';
 import './globals.css';
-import './mb-theme.css';
 import { AppShell } from '@/components/layout/AppShell';
 import { THEME_BRAND_INIT_SCRIPT } from '@/lib/theme-brand';
 
@@ -81,8 +80,9 @@ export default function RootLayout({
   return (
     <html lang="vi" suppressHydrationWarning>
       <head>
-        {/* Applies a stored "legacy" brand preference before first paint — without this, every
-            load would flash the default Wise theme before React hydrates and can re-apply it. */}
+        {/* Applies the stored brand preference (default 'ias', REQ-20261202-09) before first
+            paint — without this, every load would flash the default theme before React hydrates
+            and can re-apply it. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_BRAND_INIT_SCRIPT }} />
       </head>
       {/* `font-sans` đã được BỎ khỏi đây (sửa 2026-10-10).

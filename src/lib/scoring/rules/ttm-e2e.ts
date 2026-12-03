@@ -1,5 +1,6 @@
 import { isReopenedStatus, STATUS_INDEX } from '../derive';
 import { DEFAULT_POLICY_SET } from '../types';
+import { addWorkingDaysIfPositive } from '../dates';
 import { finding } from './rule-types';
 import type { ScoringRule } from './rule-types';
 import type { DerivedMetrics, Finding } from '../types';
@@ -87,11 +88,15 @@ export function makeTtmE2eRule(variant: TtmE2eVariant): ScoringRule {
       const end = derived.e2eEndDate;
       if (!target || derived.isCancelled) return [];
       const evidence = e2eEvidence(derived);
-      if (!end) return ctx.asOf > target ? [finding('E2E_FAIL', `Đã quá Target TTM-E2E ${target} mà chưa có ngày kết thúc.`, evidence)] : [];
+      // "Epic extra day(s)" (REQ-20261130-06): dời ngày kết thúc THỰC TẾ (end) thêm epicExtraDay ngày làm
+      // việc rồi mới so với Target cũ — Epic chậm ≤ extra vẫn Đạt, quá extra vẫn Fail. Không dời Target.
+      const extra = derived.epicExtraDay;
+      const actualEnd = addWorkingDaysIfPositive(end, extra, ctx.holidays);
+      if (!actualEnd) return ctx.asOf > target ? [finding('E2E_FAIL', `Đã quá Target TTM-E2E ${target} mà chưa có ngày kết thúc.`, evidence)] : [];
       const findings: Finding[] = [];
-      if (end > target) {
-        findings.push(finding('E2E_FAIL', `Ngày kết thúc TTM-E2E ${end} muộn hơn Target ${target}.`, evidence));
-      } else if (end <= ctx.asOf && derived.e2eBaselineSourceDate && end >= derived.e2eBaselineSourceDate) {
+      if (actualEnd > target) {
+        findings.push(finding('E2E_FAIL', `Ngày kết thúc TTM-E2E ${end}${extra > 0 ? ` (+${extra})` : ''} muộn hơn Target ${target}.`, evidence));
+      } else if (end && end <= ctx.asOf && derived.e2eBaselineSourceDate && end >= derived.e2eBaselineSourceDate) {
         findings.push(finding('E2E_PASS', `Đạt TTM-E2E: kết thúc ${end} ≤ Target ${target}.`, evidence));
         // Not for Reopened: the Epic went live and was taken back into work on purpose (2026-10-05).
         if (derived.statusIndex < STATUS_INDEX.R4GOLIVE && !isReopenedStatus(facts.status)) {

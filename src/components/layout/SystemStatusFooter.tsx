@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Tooltip } from '@/components/ui/Tooltip';
 import type { FooterVisitSummary } from '@/lib/visit-counter-types';
@@ -54,6 +55,23 @@ export function SystemStatusFooter() {
   const isLoginScreen = pathname === '/login';
   const [status, setStatus] = useState<SystemStatus | null>(null);
   const [visitSummary, setVisitSummary] = useState<FooterVisitSummary | null>(null);
+  // Release Notes (/change-log) is for ADMIN+ only (REQ-20261203-09): the link beside the version
+  // stamp renders only when the signed-in role may read it.
+  const [canSeeReleaseNotes, setCanSeeReleaseNotes] = useState(false);
+
+  // Resolve the signed-in role once to decide whether to show the Release Notes link.
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/auth/me', { cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { user?: { role?: string } } | null) => {
+        if (!cancelled && data?.user?.role && ['SUPERADMIN', 'ADMIN'].includes(data.user.role)) setCanSeeReleaseNotes(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Fetch system status once on mount
   useEffect(() => {
@@ -100,7 +118,12 @@ export function SystemStatusFooter() {
   if (isLoginScreen) {
     return (
       <footer className="w-full shrink-0 px-3 py-2 flex flex-col items-center justify-center gap-0.5 text-center leading-tight">
-        <p className="text-[11px] text-fb-text-placeholder">Ứng dụng PMB. | Version {status.version}</p>
+        <div className="flex items-center justify-center gap-1.5 text-[11px] text-fb-text-placeholder">
+          <span>Ứng dụng PMB. | Version {status.version}</span>
+          {canSeeReleaseNotes && (
+            <Link href="/change-log" className="text-fb-text-placeholder underline underline-offset-2 transition-colors hover:text-fb-blue">Release Notes</Link>
+          )}
+        </div>
         <p className="text-[11px] text-fb-text-placeholder opacity-80 text-center">
           (C) 2026 Phòng QLDA-TKTN, Trung tâm ĐBCL, K.CNTT. db: {status.dbTarget} - {status.dbStatus}
         </p>
@@ -113,6 +136,9 @@ export function SystemStatusFooter() {
       {/* Line 1: General Stats, optional screen visits, and 5 recent login users */}
       <div className="flex flex-wrap items-center justify-center gap-y-0.5 text-center text-[11px] text-fb-text-placeholder">
         <span>Ứng dụng PMB. | Version {status.version} |</span>{' '}
+        {canSeeReleaseNotes && (
+          <Link href="/change-log" className="text-fb-text-placeholder underline underline-offset-2 transition-colors hover:text-fb-blue">Release Notes</Link>
+        )}{' '}
         <span>Total visit: {totalVisitsText}.</span>{' '}
         <span>Weekly: {weeklyVisitsText}.</span>{' '}
         {hasScreenVisits && (

@@ -69,6 +69,16 @@ export function isPendingStatus(status: string): boolean {
 
 export const PHASE_KEYS: readonly TtmPhaseKey[] = ['DESIGN', 'DEV', 'TEST', 'PENTEST', 'R4GOLIVE'];
 
+/**
+ * Owner rule 2026-11-26: a phase is never "Trễ pha" once a LATER phase is done or the Epic is Released —
+ * the Epic is past it. `isDone` is the per-phase completion map (index over `PHASE_KEYS`); the same helper
+ * backs the Quản trị Epic cell colour (`laterPhaseDoneFor`) and the PHASE rule so both agree on what counts
+ * as "a later phase done".
+ */
+export function isPhaseExcusedByLater(isDone: Record<TtmPhaseKey, boolean>, index: number, released: boolean): boolean {
+  return released || PHASE_KEYS.slice(index + 1).some((later) => isDone[later]);
+}
+
 /** Active "Tiêu chí Time to Market" row for (type, complexity) in a "Bộ ngân sách" (spec 2026-10-25 §17): a set only
  * holds the rows that differ, so a row it lacks is inherited from DEFAULT_POLICY_SET. */
 export function findActivePolicy(policies: readonly ScoringTtmPolicy[], ttmType: ScoringTtmPolicy['ttmType'], complexity: EpicComplexity, policySet: string = DEFAULT_POLICY_SET): ScoringTtmPolicy | null {
@@ -143,6 +153,9 @@ export function deriveMetrics(facts: EpicFacts, ctx: ScoringContext, policySets:
   const statusIndex = workflowStatusIndex(facts.status);
   const isCancelled = isCancelledStatus(facts.status);
   const { holidays } = ctx;
+  // "Epic extra day(s)" (REQ-20261130-06): số ngày làm việc cộng thêm vào ngày kết thúc THỰC TẾ khi
+  // đánh giá pass/fail TTM-CNTT & TTM-E2E. null/âm → 0 (không nới thời hạn). Không dời Target hiển thị.
+  const epicExtraDay = Math.max(0, facts.epicExtraDay ?? 0);
 
   // ---- TTM-CNTT ----
   const cnttPolicy = findActivePolicy(ctx.ttmPolicies, 'TTM_CNTT', complexity, policySets.cntt);
@@ -212,5 +225,6 @@ export function deriveMetrics(facts: EpicFacts, ctx: ScoringContext, policySets:
     e2eCalcBroken,
     releaseGraceDeadline,
     phases,
+    epicExtraDay,
   };
 }

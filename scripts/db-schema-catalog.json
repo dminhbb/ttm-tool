@@ -159,6 +159,15 @@
       ]
     },
     {
+      "id": "changelog",
+      "name": "Change log (Release Notes)",
+      "fill": "#fef3c7",
+      "ink": "#92400e",
+      "tables": [
+        "change_log"
+      ]
+    },
+    {
       "id": "integration",
       "name": "SSO, API Key, token import & MCP Server",
       "fill": "#f5f6f8",
@@ -185,9 +194,33 @@
         "visit_logs",
         "visit_log_rollups"
       ]
+    },
+    {
+      "id": "game",
+      "name": "Góc Pet (game)",
+      "fill": "#fdf2f8",
+      "ink": "#9d174d",
+      "tables": [
+        "game_player_states",
+        "game_feed",
+        "game_feed_prefs",
+        "game_rng_log"
+      ]
     }
   ],
   "tables": {
+    "game_player_states": {
+      "description": "Trạng thái game của từng người chơi (trứng, pet, kỷ niệm, số phút hoạt động 60 ngày gần nhất) dạng JSON. Chỉ module <code>src/modules/game</code> đọc/ghi; số phút KHÔNG được đưa vào báo cáo admin (BRD 17 BR-09)."
+    },
+    "game_feed": {
+      "description": "Bảng tin Góc Pet: tin công khai (nở trứng, pet lên Huyền thoại) và thông báo riêng (trứng thối, đói, bỏ nhà, tèo) chỉ người đó đọc được."
+    },
+    "game_feed_prefs": {
+      "description": "Cài đặt bảng tin của từng người: loại tin đã tắt, người đã ẩn, tin đã xem."
+    },
+    "game_rng_log": {
+      "description": "Nhật ký mỗi lần quay nở trứng kèm bảng tỉ lệ đã dùng (kiểm tra lại kết quả ngẫu nhiên, BRD 17 BR-08). Chỉ admin."
+    },
     "users": {
       "description": "Quản lý tài khoản người dùng, băm mật khẩu bcrypt. Cột <code>role</code> nhận CHECK 4 giá trị: SUPERADMIN, ADMIN, SUPERVISOR, USER.",
       "columns": {
@@ -314,7 +347,7 @@
         "parent_id": "<code>INT</code></td><td>Self-FK <code>issues(id) ON DELETE SET NULL</code> (Subtask → Epic)",
         "idea_approved_date": "<code>DATE</code></td><td>Mốc T1 (Bắt đầu TTM-CNTT)",
         "r4g_date": "<code>DATE</code></td><td>Mốc Due Date (Kết thúc TTM-E2E)",
-        "epic_complexity_type": "<code>VARCHAR(50)</code></td><td>Mức yêu cầu từ Jira (1, 2, 3, 4)",
+        "epic_complexity_type": "<code>VARCHAR(50)</code></td><td>Loại Epic (mã tổ hợp request-type × level, vd CT-Lv12 / TNM-Lv34), tính từ epic_request_type + epic_request_level lúc import",
         "components": "<code>TEXT[]</code></td><td>Mảng lưu danh sách key con trực tiếp",
         "previous_status": "<code>TEXT</code></td><td>Thông tin vai trò nguyên nhân Fail TTM-CNTT theo từng khâu &amp; Ghi chú lý do khác",
         "source_import_batch_id": "<code>TIMESTAMP WITH TIME ZONE NOT NULL</code></td><td>Thời điểm chốt lớp dữ liệu",
@@ -324,7 +357,10 @@
         "epic_real_start_date": "<code>DATE</code></td><td>Dòng Epic: ngày bắt đầu thực tế do crawl tool tính (cột CSV <code>Epic_Real_Start_Date</code>) — V16.1; dòng import trống / NULL được chép giá trị từ dòng mới nhất trước đó của Epic cùng key",
         "change_id": "<code>TEXT</code></td><td>Dòng Epic: Change ID trên Jira (cột CSV <code>Change_ID</code>, 09/11/2026) — rule \"Thiếu Change ID\" (R4G Date trước 01/07/2026 cần Change_ID hoặc Change_ID_AMT)",
         "change_id_amt": "<code>TEXT</code></td><td>Dòng Epic: Change ID trên công cụ AMT (cột CSV <code>Change_ID_AMT</code>, 09/11/2026) — bắt buộc với R4G Date từ 01/07/2026 (rule \"Thiếu Change ID\")",
-        "pentest_status": "<code>TEXT</code></td><td>Dòng Epic: Pentest status của Epic (cột CSV <code>epic_pentest_status</code>, 09/11/2026) — \"Done\" là pha PENTEST hoàn thành; trống / giá trị khác là chưa xong"
+        "pentest_status": "<code>TEXT</code></td><td>Dòng Epic: Pentest status của Epic (cột CSV <code>epic_pentest_status</code>, 09/11/2026) — \"Done\" là pha PENTEST hoàn thành; trống / giá trị khác là chưa xong",
+        "epic_extra_day": "<code>INTEGER</code></td><td>Dòng Epic: \"Epic extra day(s)\" (cột CSV <code>Epic_Extra_Day</code>, 01/12/2026, REQ-20261130-06) — số ngày làm việc cộng thêm vào ngày kết thúc THỰC TẾ (r4g_date / e2e end) rồi mới so với Target cũ trong đánh giá pass/fail TTM-CNTT & TTM-E2E; NULL/0 = không nới thời hạn. Không dời Target hiển thị",
+        "new_epic_type": "<code>VARCHAR(20)</code></td><td>Dòng Epic (02/12/2026, REQ-20261202-10): issue type gốc khi một Epic bị crawl đổi thành <code>CTNB</code>/<code>YCPT</code> trên Jira nhưng epic-key giữ nguyên. Cột này chỉ ĐÁNH DẤU — <code>issues.issue_type</code> vẫn là EPIC để phân loại cấp 1 / scoring không bị xáo; import cập nhật dữ liệu + thêm vào <code>black_listed_epics</code> (source=IMPORT) khi epic_key đã tồn tại. NULL = Epic type bình thường. Quay lại type Epic (hierarchy_level = epic) thì xóa giá trị này + gỡ black-list IMPORT",
+        "ky_danh_gia": "<code>VARCHAR(20)</code></td><td>Dòng Epic (02/12/2026, REQ-20261202-11): kỳ đánh giá TTM (vd <code>Ky2-26</code>, <code>Ky1-27</code>) do admin seed trực tiếp trên DB vào cuối mỗi kỳ; import chỉ GIỮ giá trị hiện có (không tự tính/gán, không ghi đè bằng NULL). NULL = chưa xếp kỳ. Việc chốt đánh giá theo kỳ là yêu cầu riêng sau"
       }
     },
     "denied_import_epics": {
@@ -340,7 +376,7 @@
       "columns": {}
     },
     "ttm_policy_configs": {
-      "description": "Tiêu chí mốc hạn TTM chuẩn (TTM-CNTT và TTM-E2E) cho 9 Loại Epic hợp lệ (CT-Lv12/CT-Lv34/TNM-Lv12/TNM-Lv34/HTM-Lv34/SP-Lv34/QT-Lv34/DV-Lv34/GPNT-Lv34). Từ 26/10/2026 mỗi dòng thuộc một bộ ngân sách (<code>policy_set</code> → <code>ttm_policy_sets</code>); duy nhất theo (bộ, loại TTM, loại Epic). Seed 18 dòng (9 tổ hợp × CNTT/E2E, bộ Mặc định) từ migration 20261202.",
+      "description": "Tiêu chí mốc hạn TTM chuẩn (TTM-CNTT và TTM-E2E) cho 9 Loại Epic hợp lệ (CT-Lv12/CT-Lv34/TNM-Lv12/TNM-Lv34/HTM-Lv34/SP-Lv34/QT-Lv34/DV-Lv34/GPNT-Lv34). Từ 26/10/2026 mỗi dòng thuộc một bộ ngân sách (<code>policy_set</code> → <code>ttm_policy_sets</code>); duy nhất theo (bộ, loại TTM, loại Epic). Bộ Mặc định (<code>DEFAULT</code>) seed 20 dòng: 8 dòng (CT/SP × Lv12/Lv34 × CNTT/E2E) từ 9/2026 + 12 dòng (TNM-Lv12/TNM-Lv34/HTM-Lv34/QT-Lv34/DV-Lv34/GPNT-Lv34 × CNTT/E2E) từ migration 20261202.",
       "columns": {
         "ttm_type": "<code>VARCHAR(20) NOT NULL</code></td><td>CHECK IN ('TTM_CNTT', 'TTM_E2E') — loại TTM; 9 Loại Epic hợp lệ được seed trong bộ Mặc định",
         "from_ttm_field": "<code>VARCHAR(50) NOT NULL</code></td><td>CHECK ('R4G_DATE', 'DUE_DATE')"
@@ -564,6 +600,14 @@
     "data_snapshot_dates": {
       "description": "<strong>Mới 27/10/2026.</strong> Các ngày mốc cố định của lịch sử <code>issues</code>: ngày làm việc cuối mỗi tuần, ghi một lần khi tuần đã qua. Vùng thưa của <code>issues</code> chỉ giữ phiên bản đang có hiệu lực vào các ngày này (xem mục 6.1).",
       "columns": {}
+    },
+    "change_log": {
+      "description": "Ghi chú thay đổi phiên bản — Release Notes (<code>/change-log</code>, ADMIN trở lên xem): mỗi row là <b>1 mục thay đổi</b> (<code>detail</code>), gom theo <code>change_date</code> (1 dòng bảng/ngày, mỗi mục là 1 bullet); <code>version</code> là build stamp (<code>version.json</code>) của bản phát hành. Ghi bởi AI agent / chủ sản phẩm qua SQL INSERT hoặc migration (xem AGENTS.md § \"Change log\").",
+      "columns": {
+        "version": "<code>TEXT NOT NULL</code></td><td>Build stamp (<code>yymmdd.hhmm</code>) của bản phát hành đưa thay đổi này lên",
+        "change_date": "<code>DATE NOT NULL</code></td><td>Ngày thực hiện thay đổi (chỉ giá trị ngày/tháng/năm) — trang gom theo cột này",
+        "detail": "<code>TEXT NOT NULL</code></td><td>Một mục thay đổi (mỗi mục = 1 bullet trong row của ngày)"
+      }
     },
     "news_letter_articles": {
       "description": "Bài viết của Bản tin (<code>/news-letter</code>, SUPERADMIN soạn): tiêu đề, tóm tắt, phân loại, role được xem (<code>visible_roles</code>), Published (tắt = nháp, chỉ tác giả xem), <code>first_published_at</code> (thứ tự bài), ảnh header, nội dung HTML đã lọc ở server — mục 11.8.",
