@@ -43,8 +43,9 @@ Migration `db/migrations/20261209_close_supabase_data_api_access.sql` chỉ ch�
   chạy migration tạo ra sau này.
 - Default privileges của `supabase_admin` không đổi được bằng role `postgres` (chỉ áp dụng cho đối tượng do nền tảng tạo).
 - Không đụng `service_role` và các schema do Supabase quản lý (`auth`, `storage`, `realtime`...).
-- `db/install/ttm-monitor-schema.sql` chỉ chứa cấu trúc, không chứa grant/RLS: một project Supabase **mới** dựng từ file
-  này vẫn mở, và sau khi sinh lại file thì migration trên được ghi là đã áp dụng. Chưa xử lý trong yêu cầu này.
+- `db/install/ttm-monitor-schema.sql` không chứa grant/RLS: một project Supabase **mới** dựng từ file này vẫn mở nếu
+  không chạy `db:migrate:supabase` sau đó; và khi file được sinh lại từ DB đã có migration trên, migration được ghi là
+  đã áp dụng nên sẽ không bao giờ chạy. Chưa xử lý trong yêu cầu này (file cài đặt chưa được sinh lại).
 - Không đổi mật khẩu, phiên hay API key (không thấy dấu vết truy vấn bằng `anon`/`authenticated`, nhưng thống kê này
   không đầy đủ).
 
