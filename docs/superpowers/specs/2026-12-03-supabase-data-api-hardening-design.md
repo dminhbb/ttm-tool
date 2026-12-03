@@ -1,8 +1,8 @@
 # Đóng quyền truy cập Supabase Data API vào schema `public` (REQ-20261203-10)
 
-Trạng thái: migration đã viết và test trên Postgres tạm; **chưa áp dụng lên Supabase** (chờ chủ sản phẩm duyệt).
+Trạng thái: **đã áp dụng lên Supabase** ngày 03/12/2026 (chủ sản phẩm duyệt); chưa áp dụng local, chưa push.
 
-## 1. Hiện trạng (kiểm tra chỉ đọc ngày 03/12/2026)
+## 1. Hiện trạng trước khi sửa (kiểm tra chỉ đọc ngày 03/12/2026)
 
 - Mọi bảng, sequence và hàm trong `public` đều cấp toàn quyền cho `anon` và `authenticated` (mặc định của
   Supabase), không bảng nào bật RLS, không có policy. Default privileges cấp lại y như vậy cho đối tượng tạo sau.
