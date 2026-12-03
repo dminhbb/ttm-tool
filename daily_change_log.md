@@ -7,6 +7,14 @@
 > log". Ngày mới nhất nằm TRÊN CÙNG; không sửa/xoá bullet của các lần chạy trước trong cùng một ngày.
 
 ## 2026-12-03
+- **Import Epic đổi type CTNB/YCPT đúng quy tắc mới** (`REQ-20261203-13`): key đã có trong hệ thống luôn nhận dòng CTNB/YCPT (bỏ qua loại issue, rule A, B), chỉ dòng đó cập nhật Epic, Story/Subtask bị bỏ và xoá (cả ở lần import sau); key chưa có bị từ chối nhưng không còn ghi vào danh sách Từ chối import. Sửa kèm lỗi chép tiếp `new_epic_type` làm mất dấu đổi type khi Epic có `ky_danh_gia`. Đã xoá 1.030 dòng ghi nhầm trên Supabase (chưa dọn local). Release note: migration `20261209g` **pending**; chưa commit.
+
+- **Phóng to icon menu cấp 1** (`REQ-20261203-12`, tiếp): icon cấp 1 của menu trái từ 20px lên 24px (`SideNav.tsx`). Release note: migration `20261209f` **pending**; chưa commit.
+
+- **Thiết kế lại menu trái (left panel)** (`REQ-20261203-12`): menu thu gọn mở panel khi rê chuột (bấm không đóng); mở rộng và ngăn menu mobile xổ tại chỗ; cấp 3 chỉ hiện khi rê/bấm vào mục cha; nhóm ghim / nhóm thường ngăn bằng đường kẻ; cấp 1 thứ tự cố định, cấp 2–3 xếp A–Z; luôn đánh dấu đường dẫn đang đứng; màu theo theme (`--nav-*`); dùng được bằng bàn phím. Góc Pet thành mục trực tiếp (bỏ nhóm Game Center). Menu tách khỏi `AppShell.tsx` sang `src/components/layout/nav/` (+test), kèm sửa lỗi hydration khi sidebar đang mở rộng. Spec `docs/superpowers/specs/2026-12-03-left-nav-design.md`. Release note: migration `20261209e` **pending** trên cả hai CSDL; chưa commit.
+
+- **Sửa lỗi trùng key ở trang Release Notes** (`REQ-20261203-11`): `/change-log` dùng `key={group.date}` trong khi mỗi dòng là một cặp (ngày, build) nên ngày có nhiều build bị lỗi React "same key". Nay dùng `changeLogGroupKey` (`src/lib/change-log/types.ts`), test `src/lib/__tests__/change-log-group-key.test.ts`. Release note: migration `20261209d`.
+
 - **File cài đặt CSDL mới tự siết quyền truy cập trên Supabase** (`REQ-20261203-10`, tiếp): `scripts/db-schema-export.js` chép nguyên migration quyền vào mục 5b của `db/install/ttm-monitor-schema.sql` (`PRIVILEGE_MIGRATIONS`; thêm migration quyền mới vào danh sách này); file cài đặt hiện hành được chèn đúng mục đó, không sinh lại để giữ dữ liệu seed. Test `src/lib/__tests__/db-install-privileges.test.ts`. Release note `20261209c` **pending** trên cả hai CSDL.
 
 - **Siết quyền truy cập cơ sở dữ liệu Supabase** (`REQ-20261203-10`): migration `db/migrations/20261209_close_supabase_data_api_access.sql` (+`.down`) thu hồi mọi quyền của `anon`/`authenticated` trong `public`, đổi default privileges và bật RLS; không làm gì trên DB không có 2 role này. Kèm `20261209b_add_change_log_notes_supabase_access.sql` (dòng Release Notes). **Đã áp dụng lên Supabase** (cùng 8 migration đang chờ), chưa áp dụng local, chưa push; chi tiết ở `docs/superpowers/specs/2026-12-03-supabase-data-api-hardening-design.md`.

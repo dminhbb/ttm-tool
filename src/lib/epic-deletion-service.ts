@@ -199,6 +199,23 @@ export async function deleteEpicData(client: PoolClient, epicKeys: readonly stri
   };
 }
 
+/** Epics whose newest version is marked re-typed (CTNB/YCPT): their Stories/Subtasks are neither imported
+ * nor kept. An Epic Jira reports as an Epic again has a newer, unmarked version. */
+export async function loadRetypedEpicKeys(db: Pick<PoolClient, 'query'>): Promise<string[]> {
+  const result = await db.query<{ epicKey: string }>(`
+    SELECT latest.issue_key AS "epicKey"
+    FROM (SELECT DISTINCT issue_key FROM issues WHERE new_epic_type IS NOT NULL) marked
+    CROSS JOIN LATERAL (
+      SELECT issue_key, new_epic_type FROM issues
+      WHERE issue_key = marked.issue_key
+      ORDER BY aggregated_at DESC, id DESC
+      LIMIT 1
+    ) latest
+    WHERE latest.new_epic_type IS NOT NULL;
+  `);
+  return result.rows.map((row) => row.epicKey);
+}
+
 /** Pure twin of the descendant selection inside `deleteDescendantIssuesOfRetypedEpics`: given the
  * `resolveEpicDeletionScope` result (Epic + its Stories/Subtasks), keep only the Stories/Subtasks —
  * drop the re-typed Epic itself, which must stay so the screen can show "ABC-123 -> CTNB". */
@@ -219,8 +236,8 @@ export function descendantIssueKeysOfScope(scope: readonly EpicDeletionScopeItem
  * is touched — those belong to the Epic, which still exists. Reuses `resolveEpicDeletionScope` so an
  * issue whose NEWEST state already moved to a different Epic keeps all its layers (owner 2026-10-14).
  *
- * Caller passes only the Epics re-typed IN THE CURRENT batch, so this fires exactly once per Epic, at
- * the moment it is converted — later imports of that same Epic do nothing (it is no longer in the set).
+ * The import passes every Epic currently marked re-typed (loadRetypedEpicKeys), so a Story/Subtask that
+ * got in after the conversion is removed by the next import too (REQ-20261203-13).
  */
 export async function deleteDescendantIssuesOfRetypedEpics(client: PoolClient, retypedEpicKeys: readonly string[]): Promise<number> {
   if (retypedEpicKeys.length === 0) return 0;

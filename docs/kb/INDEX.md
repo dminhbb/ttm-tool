@@ -11,10 +11,12 @@ Quy tắc:
 
 | Chức năng | Từ khoá người dùng hay gọi | Điểm vào chính | Card |
 |---|---|---|---|
+| Điều hướng trái | Left panel, menu trái, sidebar, panel menu, ghim menu | `src/components/layout/nav/`, `src/components/layout/AppShell.tsx` | [left-navigation](features/left-navigation.md) |
+| Release Notes (Change log) | Change log, ghi chú phiên bản, footer version | `src/app/change-log/`, `src/app/api/change-log/`, `src/lib/change-log/` | [change-log](features/change-log.md) |
 | Quản trị Epic | Epic 15, danh sách Epic, Fail TTM-CNTT, giao việc, ẩn Epic, bình luận | `src/app/epic-alerts-15/`, `src/app/api/epic-alerts-15/` | [epic-alerts-15](features/epic-alerts-15.md) |
 | TTM Dashboard 2 | Dashboard, phễu TTM, xu hướng, ticker | `src/app/ttm-dashboard-2/`, `src/app/api/ttm-dashboard-2/`, `src/lib/ttm-dashboard-2-*` | Chưa có |
 | Scoring Service / Rule | Rule, badge, Đạt/Fail, nhóm rule, Logic cảnh báo | `src/lib/scoring/`, `src/app/admin/rule-management/` | Chưa có (xem spec `docs/superpowers/specs/2026-09-29-scoring-service-design.md`) |
-| Import dữ liệu | Import CSV, crawl Jira, Từ chối import, Epic ngoại lệ | `src/lib/import-service.ts`, `src/lib/adapters/`, `src/lib/import-admission-rules.ts`, `src/components/data-source/` | Chưa có |
+| Import dữ liệu | Import CSV, crawl Jira, Từ chối import, Epic ngoại lệ | `src/lib/import-service.ts`, `src/lib/adapters/`, `src/lib/import-admission-rules.ts`, `src/components/data-source/` | [data-import](features/data-import.md) |
 | Cache dữ liệu dẫn xuất | Tạo lại cache, Theo dõi cache dữ liệu | `src/lib/daily-cache-service.ts`, `src/components/data-source/CacheStatusPanel.tsx` | Chưa có |
 | Chuẩn hoá dữ liệu | Data normalization, Epic thiếu thông tin | `src/app/data-normalization/`, `src/lib/data-normalization*.ts` | Chưa có |
 | Báo cáo | Báo cáo Epic, Báo cáo bắt đầu sớm | `src/app/reports/`, `src/lib/reports-service.ts`, `src/lib/early-start-report*.ts` | Chưa có |

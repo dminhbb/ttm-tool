@@ -26,6 +26,13 @@ import { getIssueHierarchyLevel } from '@/lib/issue-hierarchy';
  *
  * A denied Epic takes every row of its branch with it (its Stories and their Subtasks).
  *
+ * An Epic re-typed to CTNB/YCPT on Jira (hierarchy_level, same key — owner 2026-12-03, REQ-20261203-13):
+ *   - listed as denied → denied like any listed Epic;
+ *   - key already in the system → its CTNB/YCPT row is always let in, whatever the rules above say, and is
+ *     the only row read for that key; its Stories/Subtasks are skipped, also by later imports while the
+ *     database still marks the Epic re-typed (until Jira reports it as an Epic again);
+ *   - key the system never had → denied, and NOT listed (origin RETYPED_NEW): nothing remembers it.
+ *
  * Kept out of the Scoring Service (src/lib/scoring/) on purpose — owner decision 2026-10-14: this is
  * a gate on what enters the database, not a verdict shown on a screen (no badge, no parity run).
  * Pure: no db, no clock.
@@ -142,8 +149,9 @@ export interface AdmissionListEntry {
 
 export interface DeniedEpicInFile {
   epicKey: string;
-  /** LIST: listed in Từ chối import; RULE: broke an automatic rule (not listed yet). */
-  origin: 'LIST' | 'RULE';
+  /** LIST: listed in Từ chối import; RULE: broke an automatic rule (not listed yet); RETYPED_NEW: a
+   * CTNB/YCPT row of a key the system never had — denied, never listed. */
+  origin: 'LIST' | 'RULE' | 'RETYPED_NEW';
   /** The Epic's own row in the file — null when only its Stories/Subtasks came in this file. */
   row: RawJiraIssue | null;
   violations: AdmissionViolation[];
@@ -162,6 +170,9 @@ export interface ImportAdmissionPlan {
   /** Epics whose rows were dropped, in file order. */
   deniedEpics: DeniedEpicInFile[];
   deniedRowCount: number;
+  /** Rows left out because their Epic was re-typed to CTNB/YCPT (its Stories/Subtasks, and a plain `epic`
+   * row beside its CTNB/YCPT row) — the Epic itself is not denied. */
+  retypedSkippedRowCount: number;
   /** Admitted only thanks to the rule B proof and not listed yet — the import lists them as
    * "Cho phép import" (AUTO_EXEMPT) so they stay exempt once the proof is gone. */
   provenExemptEpics: ProvenExemptEpic[];
@@ -216,20 +227,28 @@ export function planImportAdmission(
   toIsoDate: (raw: string) => string | null,
   /** Epic key → last day the database saw it not Released / MVP Done (see AdmissionEpicFacts). */
   lastUnreleasedSeen: ReadonlyMap<string, string> = new Map(),
-  /** Epic keys that ALREADY exist in the system (REQ-20261202-10). A re-typed Epic (row.newEpicType
-   * set — hierarchy_level = CTNB/YCPT) is let through only when its key is already known, so it can be
-   * updated + black-listed; a brand-new CTNB/YCPT Epic is denied by NOT_EPIC_TYPE like before. */
+  /** Keys of the file's re-typed rows that are ALREADY Epics of the system. */
   existingEpicKeys: ReadonlySet<string> = new Set(),
+  /** Keys the database currently marks re-typed — their Stories/Subtasks stay out. */
+  markedRetypedKeys: ReadonlySet<string> = new Set(),
 ): ImportAdmissionPlan {
   const denied = new Map<string, DeniedEpicInFile>();
   for (const [key, entry] of list) {
     if (!entry.allowImport) denied.set(key, { epicKey: key, origin: 'LIST', row: null, violations: [] });
   }
 
+  const level1Rows = rows.filter((row) => getIssueHierarchyLevel(row.issueType) === 1);
+  const retypedInFile = new Set(level1Rows.filter((row) => row.newEpicType).map((row) => normalizeEpicKey(row.issueKey)));
+  const plainInFile = new Set(level1Rows.filter((row) => !row.newEpicType).map((row) => normalizeEpicKey(row.issueKey)));
+  // A key marked in the database that now comes as a plain Epic row only is an Epic again.
+  const retypedKeys = new Set([...retypedInFile, ...[...markedRetypedKeys].filter((key) => !plainInFile.has(key))]);
+  /** A plain `epic` row beside the CTNB/YCPT row of the same key: only the latter is read. */
+  const isSuperseded = (row: RawJiraIssue, key: string): boolean => !row.newEpicType && retypedInFile.has(key);
+
   const provenExemptEpics: ProvenExemptEpic[] = [];
-  for (const row of rows) {
-    if (getIssueHierarchyLevel(row.issueType) !== 1) continue;
+  for (const row of level1Rows) {
     const key = normalizeEpicKey(row.issueKey);
+    if (isSuperseded(row, key)) continue;
     const listed = denied.get(key);
     if (listed) {
       listed.row = row;
@@ -237,14 +256,18 @@ export function planImportAdmission(
     }
     const allowance = list.get(key);
     if (allowance && allowance.exemptFrom !== 'RELEASED_BEFORE') continue; // "Cho phép import" by an admin — exempt from every rule
+    if (row.newEpicType) {
+      if (!existingEpicKeys.has(key)) {
+        denied.set(key, {
+          epicKey: key, origin: 'RETYPED_NEW', row,
+          violations: [{ code: 'NOT_EPIC_TYPE', message: `Epic đổi type "${row.newEpicType}" (epic_key mới, chưa từng tồn tại trong hệ thống) — chỉ nhận issue type Epic` }],
+        });
+      }
+      continue; // an existing key is refreshed from this row whatever the rules say
+    }
     const facts = admissionFactsOfRow(row, toIsoDate, lastUnreleasedSeen.get(key) ?? null);
     // An AUTO_EXEMPT entry only waives rule B; the other rules still apply to it.
     const violations = evaluateImportAdmission(facts, settings).filter((violation) => !allowance || violation.code !== 'RELEASED_BEFORE');
-    // REQ-20261202-10: a re-typed Epic (hierarchy_level = CTNB/YCPT) is only admitted when its key
-    // already exists in the system (so it can be refreshed + black-listed). A brand-new one stays out.
-    if (row.newEpicType && !existingEpicKeys.has(key)) {
-      violations.push({ code: 'NOT_EPIC_TYPE', message: `Epic đổi type "${row.newEpicType}" (epic_key mới, chưa từng tồn tại trong hệ thống) — chỉ nhận issue type Epic` });
-    }
     if (violations.length > 0) {
       denied.set(key, { epicKey: key, origin: 'RULE', row, violations });
       continue;
@@ -253,27 +276,36 @@ export function planImportAdmission(
     if (exemption && !provenExemptEpics.some((epic) => epic.epicKey === key)) provenExemptEpics.push({ epicKey: key, reason: exemption, row });
   }
 
-  // Stories of a denied Epic, by key and by numeric Jira id, for the Subtasks that only point at them.
-  const deniedParents = new Set<string>();
+  // Stories of a denied / re-typed Epic, by key and by numeric Jira id, for the Subtasks that only point at them.
   const epicOf = (row: RawJiraIssue): string => normalizeEpicKey(row.epicLink ?? '');
-  for (const row of rows) {
-    if (getIssueHierarchyLevel(row.issueType) === 2 && denied.has(epicOf(row))) {
-      deniedParents.add(normalizeEpicKey(row.issueKey));
-      if (row.issueId) deniedParents.add(row.issueId.trim());
+  const storiesOf = (epics: { has(key: string): boolean }): Set<string> => {
+    const stories = new Set<string>();
+    for (const row of rows) {
+      if (getIssueHierarchyLevel(row.issueType) === 2 && epics.has(epicOf(row))) {
+        stories.add(normalizeEpicKey(row.issueKey));
+        if (row.issueId) stories.add(row.issueId.trim());
+      }
     }
-  }
+    return stories;
+  };
+  const deniedParents = storiesOf(denied);
+  const retypedParents = storiesOf(retypedKeys);
 
   const admitted: RawJiraIssue[] = [];
   const seenDenied = new Set<string>();
   let deniedRowCount = 0;
+  let retypedSkippedRowCount = 0;
   for (const row of rows) {
     const level = getIssueHierarchyLevel(row.issueType);
     const ownerEpic = level === 1 ? normalizeEpicKey(row.issueKey) : epicOf(row);
     const parent = row.parentId ? row.parentId.trim() : '';
-    const isDenied = denied.has(ownerEpic)
-      || (level === 3 && parent !== '' && (deniedParents.has(parent) || deniedParents.has(normalizeEpicKey(parent))));
+    const underStoryOf = (stories: ReadonlySet<string>): boolean =>
+      level === 3 && parent !== '' && (stories.has(parent) || stories.has(normalizeEpicKey(parent)));
+    const isDenied = denied.has(ownerEpic) || underStoryOf(deniedParents);
     if (!isDenied) {
-      admitted.push(row);
+      const isRetypedSkip = level === 1 ? isSuperseded(row, ownerEpic) : retypedKeys.has(ownerEpic) || underStoryOf(retypedParents);
+      if (isRetypedSkip) retypedSkippedRowCount += 1;
+      else admitted.push(row);
       continue;
     }
     deniedRowCount += 1;
@@ -286,6 +318,7 @@ export function planImportAdmission(
     admitted,
     deniedEpics: [...denied.values()].filter((epic) => epic.row !== null || seenDenied.has(epic.epicKey)),
     deniedRowCount,
+    retypedSkippedRowCount,
     provenExemptEpics,
   };
 }

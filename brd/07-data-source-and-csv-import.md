@@ -103,6 +103,16 @@ lịch sử import. Áp dụng cho cả form thủ công lẫn `POST /api/data-s
 | Epic chưa có trong danh sách, vi phạm rule tự động | Từ chối, tự thêm vào danh sách (`source = 'AUTO_RULE'`, kèm lý do). Dữ liệu cũ (nếu có) bị xoá bằng Epic deletion cùng transaction **chỉ khi** là upload thủ công (đã qua hộp xác nhận) và không quá `MAX_EPIC_DELETIONS_PER_IMPORT` = 25 Epic còn dữ liệu; import tự động (`importType = 'AUTO'`) hoặc quá 25 Epic thì **giữ dữ liệu** để SUPERADMIN kiểm tra rồi dùng "Xóa dữ liệu còn tồn tại" (từ 2026-10-19). Kết quả ghi ở `metadata_json.deniedDataOutcome`. |
 | Epic chưa có trong danh sách, chỉ được nhận nhờ ngoại lệ của rule B | Import bình thường và **tự thêm vào danh sách** với `allow_import = TRUE`, `source = 'AUTO_EXEMPT'`, lý do ghi ngày làm bằng chứng — để vẫn được miễn khi bằng chứng (`issues` theo thời hạn lưu trữ, snapshot khi "Xóa lớp dữ liệu") đã bị xoá (từ 2026-10-19). Không ghi đè Epic đã có trong danh sách. Từ 2026-10-20 dòng `AUTO_EXEMPT` **chỉ miễn rule B**: rule A và rule loại issue vẫn xét ở mỗi lần import (dời mốc A qua ngày tạo thì Epic vẫn bị từ chối — dòng chuyển sang `AUTO_RULE`); "Cho phép import" do admin bật (MANUAL / SEED / AUTO_RULE, hoặc bật lại một dòng AUTO_EXEMPT đã tắt → MANUAL) mới miễn mọi rule. |
 
+**Epic đổi type CTNB / YCPT** (cột `hierarchy_level`, giữ nguyên key — chủ sản phẩm 03/12/2026, REQ-20261203-13):
+
+| Trường hợp | Xử lý |
+|---|---|
+| Key đã có trong danh sách Từ chối import (`allow_import = FALSE`) | Vẫn từ chối. |
+| Key **đã là Epic trong hệ thống** | Luôn nhận dòng CTNB/YCPT (bỏ qua rule loại issue, A, B) và chỉ dòng đó cập nhật thông tin Epic (dòng `epic` cùng key trong file bị bỏ qua); đánh dấu `new_epic_type`, đưa vào Epic ngoại lệ. Story/Subtask của Epic không được nhận, kể cả ở các lần import sau khi file không còn dòng CTNB/YCPT; Story/Subtask còn trong CSDL bị xoá ở mọi lớp dữ liệu. Jira đổi về lại Epic (file có dòng `epic`) thì nhận bình thường. |
+| Key **chưa có** trong hệ thống | Từ chối cả nhánh, **không ghi** vào danh sách Từ chối import, không xoá dữ liệu. Lịch sử import ghi `origin = 'RETYPED_NEW'`. |
+
+Số dòng bị bỏ vì thuộc Epic đã đổi type ghi ở `metadata_json.retypedSkippedRows`.
+
 Rule tự động (`src/lib/import-admission-rules.ts`, thuần, có unit test). Ngày A/B lưu ở
 `import_admission_settings`, chỉnh ở tab "Từ chối import" (nhãn "Ngày Created >=" = A, "Ngày Due Date >=" = B); để trống = tắt rule.
 Ngày A/B **không được sau hôm nay** (API `PUT /settings` trả 400 — từ 2026-10-19), vì ngày ở tương lai sẽ

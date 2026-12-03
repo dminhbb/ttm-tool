@@ -15,5 +15,8 @@ export interface ChangeLogGroup {
   details: string[];
 }
 
+/** React key of a table row: neither `date` nor `version` alone identifies a group. */
+export const changeLogGroupKey = (group: ChangeLogGroup): string => `${group.date}|${group.version}`;
+
 /** Max rows (date+version groups) per page of the /change-log table (owner 2026-12-03). */
 export const CHANGE_LOG_PAGE_SIZE = 20;

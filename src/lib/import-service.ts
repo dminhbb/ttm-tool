@@ -24,7 +24,7 @@ import { isLevel1IssueType } from './issue-hierarchy';
 import { computeEpicComplexity } from './epic-complexity';
 import { epicExtraDayToInt } from './epic-extra-day';
 import { syncImportBlackList, syncImportNewEpicTypeBlackList } from './import-black-list';
-import { deleteDescendantIssuesOfRetypedEpics } from './epic-deletion-service';
+import { deleteDescendantIssuesOfRetypedEpics, loadRetypedEpicKeys } from './epic-deletion-service';
 import { ttmAppliedColumnsOf, type TtmAppliedColumns } from './import-ttm-applied-columns';
 import { VALID_EPIC_COMPLEXITIES } from './status-alert-rule-types';
 import { normalizeTtmApplied, parseExceptPlanDate } from './scoring/ttm-applied';
@@ -90,15 +90,15 @@ export async function carryForwardEpicRealStartDate(client: Pick<PoolClient, 'qu
  * import recorded, so the Epic stays black-listed until it is explicitly back to type Epic — that
  * explicit "back to Epic" clearing happens in the mapper (the row is stored with new_epic_type NULL
  * only when the source row is confirmed Epic; see syncImportNewEpicTypeBlackList's remove). To keep
- * this SQL simple, it forwards into every NULL row; the caller clears new_epic_type = NULL afterwards
+ * this SQL simple, it fills every NULL column (a value this batch carries is never overwritten); the caller clears new_epic_type = NULL afterwards
  * for the Epics whose current row is a confirmed Epic. `ky_danh_gia` is always forwarded (import never
  * sets it itself).
  */
 export async function carryForwardNewEpicTypeAndPeriod(client: Pick<PoolClient, 'query'>, batchId: number, epicKeysConfirmedEpic: ReadonlySet<string> = new Set()): Promise<{ forwarded: number; cleared: number }> {
   const result = await client.query(`
     UPDATE issues cur SET
-      new_epic_type = prev.new_epic_type,
-      ky_danh_gia = prev.ky_danh_gia
+      new_epic_type = COALESCE(cur.new_epic_type, prev.new_epic_type),
+      ky_danh_gia = COALESCE(cur.ky_danh_gia, prev.ky_danh_gia)
     FROM (
       SELECT DISTINCT ON (p.issue_key) p.issue_key, p.new_epic_type, p.ky_danh_gia
       FROM issues p
@@ -240,6 +240,8 @@ export interface ImportResult {
   /** Rows dropped by "Từ chối import" — not counted in totalRows. */
   deniedRows: number;
   deniedEpics: ImportDeniedEpic[];
+  /** Rows left out because their Epic was re-typed to CTNB/YCPT (Stories/Subtasks). */
+  retypedSkippedRows: number;
   /** What happened to the data the database already held of the denied Epics (null for validateOnly). */
   deniedDataOutcome: (DeniedImportDeletionOutcome & { maxDeletions: number }) | null;
   /** Epics admitted thanks to the rule B proof and newly listed as "Cho phép import" (AUTO_EXEMPT). */
@@ -248,8 +250,9 @@ export interface ImportResult {
 
 export interface ImportDeniedEpic {
   epicKey: string;
-  /** LIST: listed in Từ chối import; RULE: denied now by an automatic rule (and listed as AUTO_RULE). */
-  origin: 'LIST' | 'RULE';
+  /** LIST: listed in Từ chối import; RULE: denied now by an automatic rule (and listed as AUTO_RULE);
+   * RETYPED_NEW: CTNB/YCPT row of a key the system never had — denied, not listed. */
+  origin: 'LIST' | 'RULE' | 'RETYPED_NEW';
   reason: string;
 }
 
@@ -262,12 +265,15 @@ function admissionIsoDate(raw: string): string | null {
  * ('MANUAL'/'System') matches the UI upload path; the token-authenticated auto-import route
  * (src/app/api/data-source/import/auto/route.ts) passes 'AUTO'/'Python Script (Auto Import)' so
  * the two entry points stay distinguishable in "Nhật ký lịch sử import". */
-/** REQ-20261202-10: the re-typed (CTNB/YCPT) Epic keys of a file that ALREADY exist in the system
- * (in any data layer — latest known state per key). An empty/null input returns an empty set. */
+/** REQ-20261202-10: the re-typed (CTNB/YCPT) keys of a file that ALREADY are Epics of the system
+ * (in any data layer). An empty input returns an empty set. */
 async function loadExistingEpicKeys(keys: readonly string[]): Promise<ReadonlySet<string>> {
   const upper = [...new Set(keys.map((key) => key.trim().toUpperCase()).filter(Boolean))];
   if (upper.length === 0) return new Set();
-  const result = await pool.query<{ issueKey: string }>('SELECT DISTINCT issue_key AS "issueKey" FROM issues WHERE issue_key = ANY($1::text[]);', [upper]);
+  const result = await pool.query<{ issueKey: string }>(
+    `SELECT DISTINCT issue_key AS "issueKey" FROM issues WHERE issue_key = ANY($1::text[]) AND UPPER(issue_type) IN (${EPIC_ISSUE_TYPES_SQL});`,
+    [upper],
+  );
   return new Set(result.rows.map((row) => row.issueKey.toUpperCase()));
 }
 
@@ -299,21 +305,24 @@ export async function processImport(
   const reTypedKeys = parsedIssues
     .filter((issue) => isLevel1IssueType(issue.issueType) && issue.newEpicType)
     .map((issue) => normalizeEpicKey(issue.issueKey));
-  const [admissionList, admissionSettings, lastUnreleasedSeen, existingReTypedKeys] = await Promise.all([
+  const [admissionList, admissionSettings, lastUnreleasedSeen, existingReTypedKeys, markedRetypedKeys] = await Promise.all([
     loadImportAdmissionList(),
     getImportAdmissionSettings(),
     loadLastUnreleasedSeen(pool, parsedIssues.filter((issue) => isLevel1IssueType(issue.issueType)).map((issue) => normalizeEpicKey(issue.issueKey))),
     // REQ-20261202-10: which re-typed (CTNB/YCPT) Epics of this file already exist in the system —
     // those are the ones to refresh + black-list; a brand-new CTNB/YCPT Epic is denied instead.
     loadExistingEpicKeys(reTypedKeys),
+    // Their Stories/Subtasks stay out even when this file no longer carries the CTNB/YCPT row.
+    loadRetypedEpicKeys(pool),
   ]);
-  const admission = planImportAdmission(parsedIssues, admissionList, admissionSettings, admissionIsoDate, lastUnreleasedSeen, existingReTypedKeys);
+  const admission = planImportAdmission(parsedIssues, admissionList, admissionSettings, admissionIsoDate, lastUnreleasedSeen, existingReTypedKeys, new Set(markedRetypedKeys));
   const rawIssues = admission.admitted;
   const deniedEpics = admission.deniedEpics.map((epic) => ({
     epicKey: epic.epicKey,
     origin: epic.origin,
-    reason: epic.origin === 'RULE' ? describeViolations(epic.violations) : 'Có trong danh sách Từ chối import',
+    reason: epic.origin === 'LIST' ? 'Có trong danh sách Từ chối import' : describeViolations(epic.violations),
   }));
+  const retypedSkippedRows = admission.retypedSkippedRowCount;
   const totalRows = rawIssues.length;
 
   // 2. Validate issues
@@ -351,6 +360,7 @@ export async function processImport(
       validationReport,
       deniedRows: admission.deniedRowCount,
       deniedEpics,
+      retypedSkippedRows,
       deniedDataOutcome: null,
       provenExemptEpicKeys: admission.provenExemptEpics.map((epic) => epic.epicKey),
     };
@@ -381,7 +391,7 @@ export async function processImport(
       warningRows,
       errorRows,
       batchStatus,
-      JSON.stringify({ validateOnly, adapterType, deniedRows: admission.deniedRowCount, deniedEpics })
+      JSON.stringify({ validateOnly, adapterType, deniedRows: admission.deniedRowCount, deniedEpics, retypedSkippedRows })
     ];
 
     const batchRes = await client.query(insertBatchQuery, batchValues);
@@ -397,7 +407,7 @@ export async function processImport(
     if (deniedDataOutcome.keptDataEpicKeys.length > 0 || provenExemptEpicKeys.length > 0) {
       await client.query('UPDATE import_batches SET metadata_json = $2 WHERE id = $1;', [
         batchId,
-        JSON.stringify({ validateOnly, adapterType, deniedRows: admission.deniedRowCount, deniedEpics, deniedDataOutcome, provenExemptEpicKeys }),
+        JSON.stringify({ validateOnly, adapterType, deniedRows: admission.deniedRowCount, deniedEpics, retypedSkippedRows, deniedDataOutcome, provenExemptEpicKeys }),
       ]);
     }
 
@@ -638,14 +648,11 @@ export async function processImport(
         batchId,
         aggregatedAtDate,
       );
-      // 4c'. An Epic converted to CTNB/YCPT (new_epic_type set in THIS batch) keeps its key but the crawler
-      // stops refreshing its Stories/Subtasks — their stale rows stay in every data layer. Delete those
-      // descendants (Epic itself is kept, to show "ABC-123 -> CTNB" and its black-list row). Fires once,
-      // at the batch that converts the Epic; later imports don't repeat it (REQ-20261202-10 follow-up).
-      await deleteDescendantIssuesOfRetypedEpics(
-        client,
-        retypedEpics.map((issue) => normalizeEpicKey(issue.issueKey)),
-      );
+      // 4c'. An Epic converted to CTNB/YCPT keeps its key but carries no Stories/Subtasks any more: delete
+      // whatever the database still holds of them, in every data layer (the Epic itself is kept, to show
+      // "ABC-123 -> CTNB" and its black-list row). Every Epic still marked, not only this batch's
+      // (REQ-20261202-10 follow-up, REQ-20261203-13).
+      await deleteDescendantIssuesOfRetypedEpics(client, await loadRetypedEpicKeys(client));
 
       // 5. Link relationships within the batch.
       //
@@ -738,6 +745,7 @@ export async function processImport(
       validationReport,
       deniedRows: admission.deniedRowCount,
       deniedEpics,
+      retypedSkippedRows,
       deniedDataOutcome: { ...deniedDataOutcome, maxDeletions: MAX_EPIC_DELETIONS_PER_IMPORT },
       provenExemptEpicKeys,
     };

@@ -39,18 +39,6 @@
   --color-fb-text-secondary: var(--text-secondary);
   --color-fb-text-placeholder: var(--text-muted);
   --color-table-header: var(--surface-elevated);
-  /* Hover of a left-menu icon (REQ-20261203-06, follow-up 2026-12-03): white icon on a black
-     background for leaf/pinned items. The group triggers that open a submenu panel instead keep an
-     accent hover (bg-fb-blue-soft + accent text, owner 2026-12-03); the active/current icon keeps
-     its accent background (bg-fb-blue-soft). */
-  --color-fb-menu-hover-bg: #000000;
-  /* Bright divider above the "Truy cập nhanh" pinned group — lighter than the default fb-border
-     divider, and (follow-up 2026-12-03) the ONE divider of the whole left panel. */
-  --color-fb-sidebar-divider-bright: rgba(255, 255, 255, 0.16);
-  /* Background of a pinned submenu item inside a popup panel — darker than the normal item hover
-     (REQ-20261203-06, follow-up 2026-12-03). Overridden per-theme in the [role="menu"] block below. */
-  --color-fb-menu-pinned-bg: var(--accent-soft);
-
   /* Wise-brand lime — reserved for filled CTAs, the brand mark, and the focus-ring glow.
      Never used as text color (fails contrast on white); see DESIGN.md Do's & Don'ts. */
   --color-fb-primary: var(--color-primary);
@@ -999,9 +987,6 @@
   --color-sidebar-text: var(--ias-sidebar-item-text);
   --color-sidebar-muted: var(--ias-sidebar-leaf-text);
   --color-sidebar-disabled: var(--ias-sidebar-disabled-text);
-  /* Hover icon on the navy sidebar = white on a black background, distinct from the active/current
-     accent (white on brand blue). */
-  --color-fb-menu-hover-bg: #000000;
 }
 
 /* UserMenu mở popover BÊN TRONG sidebar (position:absolute, không portal như
@@ -1018,9 +1003,6 @@
   --color-fb-blue: var(--accent);
   --color-fb-blue-soft: var(--accent-soft);
   --color-fb-surface: var(--surface-panel);
-  /* Pinned submenu item on the light popup panel: primary-100 is darker than the normal item hover
-     (surface-hover = primary-50), so the pinned entries read as clearly distinct. */
-  --color-fb-menu-pinned-bg: var(--color-primary-100);
 }
 
 /* Trả mọi popup/dialog/modal mở từ sidebar về hệ màu chuẩn của trang, tránh bị thừa kế token tối của sidebar */
@@ -1036,7 +1018,6 @@
   --color-fb-blue-soft: var(--accent-soft);
   --color-fb-surface: var(--surface-panel);
   --color-fb-surface-muted: var(--surface-elevated);
-  --color-fb-menu-pinned-bg: var(--color-primary-100);
 }
 
 /* ============================================================================
@@ -1261,6 +1242,135 @@ button:not(:disabled), [role="button"]:not([aria-disabled="true"]) { cursor: poi
 /* Gecko-inspired layout and component contracts. */
 .glass-surface { background: var(--surface-app); box-shadow: none; }
 .sidebar-surface { background: var(--surface-sidebar); }
+
+/* ── Left menu (components/layout/nav) ──────────────────────────────────────
+   The menu reads only --nav-* (spec 2026-12-03-left-nav-design.md §7). Level 1
+   entries and the accordion sit on the sidebar; flyout panels are portalled to
+   <body> and use the page's popup surface. */
+:root {
+  --nav-bg: var(--surface-sidebar);
+  --nav-text: var(--text-secondary);
+  --nav-text-strong: var(--text-primary);
+  --nav-text-muted: var(--text-muted);
+  --nav-hover-bg: var(--surface-elevated);
+  --nav-group-bg: color-mix(in srgb, var(--surface-elevated) 50%, transparent);
+  --nav-active-bg: var(--accent-soft);
+  --nav-active-text: var(--accent);
+  --nav-panel-active-text: var(--accent);
+  --nav-indicator: var(--accent);
+  --nav-divider: var(--border-default);
+  --nav-focus: var(--accent);
+}
+/* Navy blue as text on its own tint is below 4.5:1 — use the darker step. */
+:root[data-brand="legacy"] {
+  --nav-active-text: var(--accent-hover);
+  --nav-panel-active-text: var(--accent-hover);
+}
+/* IAS keeps its navy sidebar in both modes. */
+:root[data-brand="ias"] {
+  --nav-text: var(--ias-sidebar-item-text);
+  --nav-text-strong: var(--color-text-inverse);
+  --nav-text-muted: var(--ias-sidebar-leaf-text);
+  --nav-hover-bg: var(--ias-sidebar-hover-bg);
+  --nav-group-bg: rgba(255, 255, 255, 0.04);
+  --nav-active-bg: var(--color-bg-brand);
+  --nav-active-text: var(--color-text-inverse);
+  --nav-indicator: var(--color-primary-300);
+  --nav-divider: rgba(255, 255, 255, 0.18);
+  --nav-focus: var(--color-text-inverse);
+}
+:root[data-brand="ias"][data-theme="dark"] { --nav-panel-active-text: var(--accent-hover); }
+
+.nav-item,
+.nav-panel-item {
+  position: relative;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  text-align: left;
+  transition: background-color 120ms, color 120ms;
+}
+.nav-item {
+  min-height: 40px;
+  border-radius: var(--radius-md);
+  color: var(--nav-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.nav-item-child {
+  min-height: 36px;
+  gap: 10px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 500;
+}
+.nav-item:hover:not(:disabled),
+.nav-item[data-open] { background: var(--nav-hover-bg); color: var(--nav-text-strong); }
+.nav-item[aria-current="page"] { background: var(--nav-active-bg); color: var(--nav-active-text); }
+.nav-item:disabled,
+.nav-panel-item:disabled { cursor: not-allowed; color: var(--nav-text-muted); }
+.nav-item:focus-visible { box-shadow: inset 0 0 0 2px var(--nav-focus); }
+
+.nav-group { border-radius: var(--radius-md); background: var(--nav-group-bg); }
+.nav-divider { height: 1px; background: var(--nav-divider); }
+.nav-scroll { scrollbar-width: thin; scrollbar-color: var(--nav-divider) transparent; }
+.nav-dot { width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--danger); }
+
+.nav-panel {
+  /* No transition on the panel itself: under "reduce motion" every property would take one frame to
+     change, and the level-3 panel is placed from where the level-2 panel is right now. */
+  transition-property: none;
+  position: fixed;
+  z-index: 60;
+  width: 15.5rem;
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--surface-panel);
+  box-shadow: var(--shadow-soft);
+  color: var(--text-primary);
+}
+.nav-panel-title {
+  margin-bottom: 4px;
+  padding: 4px 10px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+}
+.nav-panel-divider { height: 1px; margin: 4px 6px; background: var(--border-default); }
+.nav-panel-item {
+  min-height: 36px;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 500;
+}
+.nav-panel-item:hover:not(:disabled),
+.nav-panel-item[data-open] { background: var(--surface-hover); }
+.nav-panel-item:disabled { color: var(--text-muted); }
+.nav-panel-item[aria-current="page"] { background: var(--accent-soft); color: var(--nav-panel-active-text); }
+.nav-panel-item:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* "You are in here": a bar on the left, never a second filled entry. */
+.nav-item[data-trail]::before,
+.nav-panel-item[data-trail]::before,
+.nav-panel-item[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--nav-indicator);
+}
+.nav-panel-item[data-trail]::before,
+.nav-panel-item[aria-current="page"]::before { background: var(--nav-panel-active-text); }
 .right-panel-surface { background: var(--surface-elevated); }
 .app-type-unified { font-size: var(--text-app); }
 .form-control-compact { font-size: var(--text-app) !important; line-height: 1.5 !important; }

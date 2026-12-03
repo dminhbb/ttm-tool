@@ -433,9 +433,11 @@ export async function recordDeniedEpicsOfImport(
   allowDeletion: boolean,
 ): Promise<DeniedImportDeletionOutcome> {
   const outcome: DeniedImportDeletionOutcome = { deletedEpicKeys: [], keptDataEpicKeys: [], keptReason: null };
-  if (deniedEpics.length === 0) return outcome;
+  // A CTNB/YCPT row of a key the system never had is only left out: not listed, nothing to delete.
+  const listable = deniedEpics.filter((epic) => epic.origin !== 'RETYPED_NEW');
+  if (listable.length === 0) return outcome;
   const ruleRows = new Map<string, DeniedRowInput>();
-  for (const epic of deniedEpics) {
+  for (const epic of listable) {
     if (epic.origin !== 'RULE' || !epic.row) continue;
     // Only the descriptive dates are read here — the verdict (violations) came from the plan.
     const facts = admissionFactsOfRow(epic.row, toIsoDate);
@@ -461,7 +463,7 @@ export async function recordDeniedEpicsOfImport(
   const withData = (await client.query<{ epicKey: string }>(`
     SELECT key AS "epicKey" FROM unnest($1::text[]) AS key
     WHERE EXISTS (SELECT 1 FROM issues WHERE issue_key = key OR epic_key = key);
-  `, [deniedEpics.map((epic) => epic.epicKey)])).rows.map((row) => row.epicKey);
+  `, [listable.map((epic) => epic.epicKey)])).rows.map((row) => row.epicKey);
   if (withData.length === 0) return outcome;
   if (!allowDeletion || withData.length > MAX_EPIC_DELETIONS_PER_IMPORT) {
     return { deletedEpicKeys: [], keptDataEpicKeys: withData, keptReason: allowDeletion ? 'TOO_MANY' : 'AUTO_IMPORT' };

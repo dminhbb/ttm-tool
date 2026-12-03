@@ -58,7 +58,7 @@ interface ValidationError {
 /** An Epic the file would deny (and delete) — see describeDeniedRows. */
 interface DeniedEpicInFile {
   epicKey: string;
-  origin: 'LIST' | 'RULE';
+  origin: 'LIST' | 'RULE' | 'RETYPED_NEW';
   reason: string;
 }
 
@@ -92,7 +92,7 @@ interface DeniedDataOutcome {
 
 /** " Từ chối import: …" tail of an import message — '' when the file had no denied Epic. */
 function describeDeniedRows(
-  result: { deniedDataOutcome?: DeniedDataOutcome | null; deniedEpics?: { epicKey: string; origin: 'LIST' | 'RULE' }[]; deniedRows?: number; provenExemptEpicKeys?: string[] },
+  result: { deniedDataOutcome?: DeniedDataOutcome | null; deniedEpics?: Pick<DeniedEpicInFile, 'epicKey' | 'origin'>[]; deniedRows?: number; provenExemptEpicKeys?: string[]; retypedSkippedRows?: number },
   saved: boolean,
 ): string {
   const epics = result.deniedEpics ?? [];
@@ -100,16 +100,20 @@ function describeDeniedRows(
   const exemptNote = exempt.length === 0 ? '' : saved
     ? ` ${exempt.length} Epic được miễn rule B nhờ lịch sử trong CSDL đã được ghi "Cho phép import" (Miễn rule B).`
     : ` ${exempt.length} Epic được miễn rule B nhờ lịch sử trong CSDL.`;
-  if (!result.deniedRows || epics.length === 0) return exemptNote;
+  const retypedNote = !result.retypedSkippedRows ? ''
+    : ` Bỏ qua ${result.retypedSkippedRows} dòng Story/Subtask thuộc Epic đã chuyển CTNB/YCPT.`;
+  if (!result.deniedRows || epics.length === 0) return `${retypedNote}${exemptNote}`;
   const keys = epics.slice(0, 10).map((epic) => epic.epicKey).join(', ') + (epics.length > 10 ? `… (+${epics.length - 10})` : '');
   const byRule = epics.filter((epic) => epic.origin === 'RULE').length;
   const ruleNote = byRule === 0 ? '' : saved
     ? ` ${byRule} Epic vi phạm rule A/B đã được tự thêm vào danh sách Từ chối import — hãy chạy lại cache.`
     : ` ${byRule} Epic vi phạm rule A/B sẽ được tự thêm vào danh sách khi import thật.`;
+  const newRetyped = epics.filter((epic) => epic.origin === 'RETYPED_NEW').length;
+  const newRetypedNote = newRetyped === 0 ? '' : ` ${newRetyped} Epic CTNB/YCPT chưa có trong hệ thống bị bỏ qua, không ghi vào danh sách.`;
   const outcome = result.deniedDataOutcome;
   const keptNote = !saved || !outcome || outcome.keptDataEpicKeys.length === 0 ? ''
     : ` Dữ liệu cũ của ${outcome.keptDataEpicKeys.length} Epic CHƯA bị xoá (quá ${outcome.maxDeletions} Epic trong một lần import) — kiểm tra rồi dùng "Xóa dữ liệu còn tồn tại" ở tab Từ chối import.`;
-  return ` Từ chối import: ${result.deniedRows} dòng của ${epics.length} Epic (${keys}).${ruleNote}${keptNote}${exemptNote}`;
+  return ` Từ chối import: ${result.deniedRows} dòng của ${epics.length} Epic (${keys}).${newRetypedNote}${ruleNote}${keptNote}${retypedNote}${exemptNote}`;
 }
 
 /**

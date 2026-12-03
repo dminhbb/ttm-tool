@@ -318,6 +318,15 @@
           <tr><td>Epic chỉ được nhận nhờ ngoại lệ của rule B</td><td>Import bình thường và <strong>tự thêm vào danh sách với “Cho phép import” bật</strong> (nguồn “Miễn rule B”, lý do ghi ngày làm bằng chứng) — để vẫn được miễn khi lịch sử làm bằng chứng đã hết hạn lưu trữ hoặc bị “Xóa lớp dữ liệu” (từ 19/10/2026). Từ 20/10/2026 dòng “Miễn rule B” <strong>chỉ miễn rule B</strong> — rule A và rule loại issue vẫn được xét ở mỗi lần import; “Cho phép import” do admin bật mới miễn mọi rule.</td></tr>
         </tbody>
       </table>
+      <p><strong>Epic đổi type CTNB / YCPT</strong> (cột <code>hierarchy_level</code> của file, giữ nguyên key — từ 03/12/2026):</p>
+      <table>
+        <thead><tr><th>Trường hợp</th><th>Xử lý khi import</th></tr></thead>
+        <tbody>
+          <tr><td>Key đã có trong danh sách Từ chối import</td><td>Vẫn bị từ chối.</td></tr>
+          <tr><td>Key đã là Epic trong hệ thống</td><td>Luôn nhận dòng CTNB/YCPT (không xét rule loại issue, A, B); chỉ dòng đó cập nhật thông tin Epic. Epic được đánh dấu <code>KEY → CTNB/YCPT</code> và đưa vào Epic ngoại lệ. Story, Subtask của Epic không được nhận (cả ở các lần import sau) và bản còn trong CSDL bị xoá.</td></tr>
+          <tr><td>Key chưa có trong hệ thống</td><td>Bị từ chối cùng Story/Subtask, <strong>không</strong> ghi vào danh sách Từ chối import.</td></tr>
+        </tbody>
+      </table>
       <p>Các rule tự động (ngày A, B chỉnh tại tab Từ chối import — mục 12.3; để trống = tắt rule):</p>
       <table>
         <thead><tr><th>Rule</th><th>Điều kiện từ chối</th><th>Ghi chú</th></tr></thead>

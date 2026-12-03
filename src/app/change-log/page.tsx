@@ -6,7 +6,7 @@ import { Card, CardBody, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Pagination } from '@/components/ui/Pagination';
 import { Table, TableContainer, TBody, TD, TH, THead, TR } from '@/components/ui/Table';
 import { InfoBannerDisplay } from '@/components/layout/InfoBannerDisplay';
-import { CHANGE_LOG_PAGE_SIZE, type ChangeLogGroup } from '@/lib/change-log/types';
+import { CHANGE_LOG_PAGE_SIZE, changeLogGroupKey, type ChangeLogGroup } from '@/lib/change-log/types';
 
 /** "Change log" / Release Notes (owner 2026-12-03) — the /change-log page reads the change_log
  * table, grouped by (date, version): each date+version pair is ONE table row (two builds on the
@@ -77,7 +77,7 @@ export default function ChangeLogPage() {
                   </THead>
                   <TBody>
                     {state.groups.map((group) => (
-                      <TR key={group.date} className="align-top">
+                      <TR key={changeLogGroupKey(group)} className="align-top">
                         <TD className="whitespace-nowrap py-3 font-semibold text-fb-text-primary">{formatDate(group.date)}</TD>
                         <TD className="whitespace-nowrap py-3 font-mono text-[12px] text-fb-text-secondary">{group.version}</TD>
                         <TD className="whitespace-normal py-3">
