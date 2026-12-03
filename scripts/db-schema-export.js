@@ -12,6 +12,8 @@
  *                                        <!-- END GENERATED: db-schema --> của chương 5 (Tài liệu sản phẩm).
  *
  * Cấu trúc (bảng, cột, kiểu, khoá, index, hàm, trigger) luôn ĐỌC TỪ CSDL — không tự suy từ chuỗi migration.
+ * Ngoại lệ: quyền (GRANT / default privileges) và row level security KHÔNG đọc từ CSDL, nên file SQL chép nguyên các
+ * migration trong PRIVILEGE_MIGRATIONS.
  * Phần chữ viết tay (nhóm nghiệp vụ, vai trò bảng, ghi chú cột) nằm ở scripts/db-schema-catalog.json.
  *
  * Usage:
@@ -167,6 +169,19 @@ function unqualify(sql) {
 
 const SERIAL_OF = { bigint: 'BIGSERIAL', integer: 'SERIAL', smallint: 'SMALLSERIAL' };
 
+/**
+ * Migrations that only change privileges / row level security, which introspect() does not read. Each is copied
+ * verbatim into the install file, because that file also records it in schema_migrations, so it would never run on
+ * the new database. They must be safe to run again and do nothing where they do not apply. Add any new one here.
+ */
+const PRIVILEGE_MIGRATIONS = ['20261209_close_supabase_data_api_access.sql'];
+
+function privilegeSql() {
+  return PRIVILEGE_MIGRATIONS
+    .map((file) => fs.readFileSync(path.join(ROOT, 'db', 'migrations', file), 'utf8').split('\r').join('').trim())
+    .join('\n\n');
+}
+
 function columnSql(column) {
   const serialDefault = column.default && column.ownedSequence && column.default.startsWith(`nextval('`) && SERIAL_OF[column.type];
   const parts = [quoteIdent(column.name), serialDefault ? SERIAL_OF[column.type] : column.type];
@@ -267,6 +282,17 @@ function buildSql(schema, source, seed = null) {
     for (const column of table.columns) if (column.comment) comments.push(`COMMENT ON COLUMN ${quoteIdent(table.name)}.${quoteIdent(column.name)} IS ${sqlString(column.comment)};`);
   }
   if (comments.length) add('-- Chú thích', ...comments, '');
+
+  // After every object exists and before any row is inserted (ALTER TABLE refuses to run on a table whose rows
+  // still have deferred trigger events queued).
+  add(
+    '-- ---------------------------------------------------------------------------------------------',
+    '-- 5b. Quyền truy cập (chép nguyên từ db/migrations; không làm gì nếu CSDL không có role anon / authenticated)',
+    '-- ---------------------------------------------------------------------------------------------',
+    '',
+    privilegeSql(),
+    '',
+  );
 
   if (schema.migrations.length) {
     add(

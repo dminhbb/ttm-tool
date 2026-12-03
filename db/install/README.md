@@ -12,6 +12,12 @@ File được **sinh tự động** bởi `npm run db:export-schema -- --target=
 nhất), chạy lại lệnh đó để file, chương 5 của Tài liệu sản phẩm và `docs/database-erd.md` khớp với CSDL. Thêm `--no-seed`
 để sinh file không kèm phần 7.
 
+**Quyền truy cập (mục 5b trong file):** trên CSDL có role `anon` / `authenticated` (project Supabase), file tự thu hồi mọi
+quyền của hai role này trong `public`, đổi default privileges và bật row level security — cho các bảng mà role chạy file
+sở hữu, nên **ứng dụng phải kết nối bằng chính role đó**. Trên PostgreSQL thường, đoạn này không làm gì. Mục 5b được chép
+nguyên từ `db/migrations/` (danh sách `PRIVILEGE_MIGRATIONS` trong `scripts/db-schema-export.js`), vì script không đọc
+quyền từ CSDL.
+
 ## 1. Tạo CSDL và chạy file schema
 
 Yêu cầu PostgreSQL 14 trở lên, không cần extension. Ví dụ với `psql`:

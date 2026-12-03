@@ -7,6 +7,8 @@
 > log". Ngày mới nhất nằm TRÊN CÙNG; không sửa/xoá bullet của các lần chạy trước trong cùng một ngày.
 
 ## 2026-12-03
+- **File cài đặt CSDL mới tự siết quyền truy cập trên Supabase** (`REQ-20261203-10`, tiếp): `scripts/db-schema-export.js` chép nguyên migration quyền vào mục 5b của `db/install/ttm-monitor-schema.sql` (`PRIVILEGE_MIGRATIONS`; thêm migration quyền mới vào danh sách này); file cài đặt hiện hành được chèn đúng mục đó, không sinh lại để giữ dữ liệu seed. Test `src/lib/__tests__/db-install-privileges.test.ts`. Release note `20261209c` **pending** trên cả hai CSDL.
+
 - **Siết quyền truy cập cơ sở dữ liệu Supabase** (`REQ-20261203-10`): migration `db/migrations/20261209_close_supabase_data_api_access.sql` (+`.down`) thu hồi mọi quyền của `anon`/`authenticated` trong `public`, đổi default privileges và bật RLS; không làm gì trên DB không có 2 role này. Kèm `20261209b_add_change_log_notes_supabase_access.sql` (dòng Release Notes). **Đã áp dụng lên Supabase** (cùng 8 migration đang chờ), chưa áp dụng local, chưa push; chi tiết ở `docs/superpowers/specs/2026-12-03-supabase-data-api-hardening-design.md`.
 
 - **Fix Góc Pet › Bảng tin báo "Không xử lý được yêu cầu Góc Pet." (REQ-20261203-08)**: `updateFeed` (markSeen) truy vấn `event_date >= '0000-01-01'` — Postgres từ chối năm 0000 → 500 khi mở tab Bảng tin với `GAME_STORE=db`. Đổi mốc thành `1970-01-01` (`src/modules/game/application/game-service.ts`), thêm test hồi quy trong `src/modules/game/__tests__/game-service.test.ts`. Trứng thối vẫn là tin riêng (NT-06), không lên feed công khai.
