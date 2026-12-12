@@ -100,6 +100,15 @@ kẻ dọc ngày hôm nay (vẽ SAU các đoạn pha để luôn nổi trên tha
 `goliveDate` có, và mọi pha trong phạm vi đủ `fromDate`/`toDate`; ngược lại giữ bảng pha làm nguồn chính. Màu pha là hex (SVG
 attribute không nhận `var()`), nằm trong baseline `design-debt` (`hexLiteral`, hạn mức 12).
 
+## MCP tool `calculate_ttm_baseline` — REQ-20261212-03
+
+Chatbot gọi tool này để lấy baseline các khâu của Epic giả định, cùng kết quả với màn hình. Đăng ký ở `src/lib/mcp-server.ts`, gắn quyền Xem
+màn `ttm_calculator` (`MCP_TOOL_FEATURES` trong `feature-access.ts`), logic thuần ở `src/lib/ttm-baseline-mcp.ts` (`calculateBaselineBatch`), tái dùng
+`calculateTtm` + `parseCalculatorRequest`. Nhận `inputs` ≤ 50 bộ `{requestType, requirementLevel, startDate}` (loại yêu cầu viết tắt / không dấu, level số,
+ngày `YYYY-MM-DD` hoặc `d/m/yyyy`); trả JSON `{ketQua[], khongTinhDuoc?[]}` (`loaiYeuCau`, `requirementLevel`, `startDate`, `thoiGianTtmCntt`, `cacPha[{tenPha,
+ngayBatDau, ngayKetThuc}]`, `ngayR4gDuKien`, `ngayGoliveDuKien`) hoặc chuỗi `Không có kết quả tính toán. {lỗi}` khi không bộ nào tính được. Bẫy: Pentest & Change kết thúc
+trước R4G (như màn hình) nên KHÁC baseline Epic thật; loại Epic "Phân loại sai Epic" hoặc chưa có bộ ngân sách bị từ chối. Test: `ttm-baseline-mcp.test.ts`.
+
 ## Test
 
 `src/lib/__tests__/ttm-calculator.test.ts`, `ttm-calculator-text.test.ts`, `ttm-calculator-export.test.ts` (cột / dòng xuất), `ttm-timeline.test.ts` (logic thuần ngày nghỉ / ngày làm bù / sinh lưới ngày). Chưa có test UI.

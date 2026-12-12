@@ -20,6 +20,8 @@ import { getProductDocSections, PRODUCT_DOC_URL_PATH, searchProductDocs } from '
 import { getTtmDashboard2Summary } from '@/lib/ttm-dashboard-2-summary-service';
 import { ALERT_LOGIC_SECTIONS, buildAlertLogicSummary } from '@/lib/alert-logic-summary';
 import { listRuleGroupSummary } from '@/lib/rule-group-summary';
+import { loadScoringContext, vnToday } from '@/lib/scoring-context-service';
+import { calculateBaselineBatch, TTM_BASELINE_MAX_INPUTS } from '@/lib/ttm-baseline-mcp';
 import { listTtmPolicies } from '@/lib/ttm-policy-service';
 import { listNewsLetterFoldersForMcp, listNewsLetterForMcp } from '@/lib/news-letter/service';
 import {
@@ -128,13 +130,14 @@ async function describeScorecard(epicKey: string) {
  */
 export function buildMcpServer(user: AuthUser, tokenId: number): McpServer {
   const server = new McpServer(
-    { name: 'ttm-tool', version: '1.4.0' },
+    { name: 'ttm-tool', version: '1.5.0' },
     {
       instructions:
         'ttm-tool (TTM Monitor) — công cụ cảnh báo rủi ro chậm Time to Market cho Epic Jira. '
         + 'Số liệu tổng hợp: get_ttm_dashboard (màn TTM Dashboard 2 — phễu L01…L05bb, chỉ số TTM-CNTT (QLDA)/(QA), TTM-E2E). '
         + 'Danh sách / chi tiết Epic (dữ liệu màn Quản trị Epic): list_epic_alerts (lọc theo nhanXet để lấy Epic sau mỗi con số), get_epic_detail. '
         + 'Ý nghĩa / công thức từng badge, rule object, nhóm rule đang áp dụng (popup Logic cảnh báo): get_alert_logic. '
+        + 'Baseline các khâu (DESIGN/DEV/TEST/Pentest & Change), ngày R4G và Golive dự kiến của một Epic giả định (từ Loại yêu cầu, Requirement level, Start date — công cụ TTM Calculator): calculate_ttm_baseline. '
         + 'Rule, cách tính, ý nghĩa badge/cảnh báo, hướng dẫn dùng màn hình: search_product_docs rồi get_product_doc_section — '
         + 'trả lời dựa trên Tài liệu sản phẩm và nêu số mục tham chiếu, không tự suy đoán rule. '
         + `Bản tin (bài viết nội bộ): search_news_letters rồi get_news_letter_article — CHỈ gọi khi tin nhắn của người dùng có hashtag ${NEWS_LETTER_MCP_HASHTAG}; `
@@ -212,6 +215,32 @@ export function buildMcpServer(user: AuthUser, tokenId: number): McpServer {
         returned: Math.min(filtered.length, limit ?? DEFAULT_ALERT_ROWS),
         epics: filtered.slice(0, limit ?? DEFAULT_ALERT_ROWS).map(summarizeAlertRow),
       });
+    },
+  );
+
+  registerTool(
+    'calculate_ttm_baseline',
+    {
+      title: 'Tính baseline các khâu của Epic (TTM Calculator)',
+      description:
+        'Tính baseline của Epic giả định bằng đúng công cụ TTM Calculator (theo nhóm rule, bộ ngân sách và ngày nghỉ đang cấu hình): '
+        + 'thời gian TTM-CNTT (ngày làm việc), ngày bắt đầu/kết thúc của các pha DESIGN, DEV, TEST, Pentest & Change, ngày R4G và Golive dự kiến. '
+        + `Mỗi bộ đầu vào gồm Loại yêu cầu (Tính năng mới, Cải tiến, Sản phẩm, Hệ thống mới, Quy trình, Dịch vụ, Giải pháp nền tảng; nhận cả viết tắt như TNM, CT), Requirement level (1-4) và Start date (YYYY-MM-DD hoặc dd/mm/yyyy); gửi được tối đa ${TTM_BASELINE_MAX_INPUTS} bộ mỗi lần. `
+        + 'Trả JSON {ketQua: [...]} cho các bộ hợp lệ (kèm khongTinhDuoc khi có bộ bị bỏ); nếu không bộ nào tính được thì trả chuỗi "Không có kết quả tính toán. {lỗi}". '
+        + 'Pha Pentest & Change kéo dài đến ngày làm việc trước R4G, giống màn TTM Calculator.',
+      inputSchema: {
+        inputs: z.array(z.object({
+          requestType: z.string().nullish().describe('Loại yêu cầu, ví dụ "Cải tiến", "Tính năng mới" hoặc viết tắt "CT", "TNM".'),
+          requirementLevel: z.union([z.string(), z.number()]).nullish().describe('Requirement level: 1, 2, 3 hoặc 4.'),
+          startDate: z.string().nullish().describe('Start date của Epic, dạng YYYY-MM-DD hoặc dd/mm/yyyy.'),
+        })).optional().describe(`Các bộ thông tin cần tính (tối đa ${TTM_BASELINE_MAX_INPUTS}).`),
+      },
+    },
+    async ({ inputs }) => {
+      // The live configuration (Rule Groups, Bộ ngân sách, ngày nghỉ) is loaded once for the whole batch.
+      const text = calculateBaselineBatch(inputs, await loadScoringContext(vnToday()));
+      await touch();
+      return { content: [{ type: 'text', text }] };
     },
   );
 

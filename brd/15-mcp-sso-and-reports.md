@@ -82,6 +82,7 @@ không hợp lệ/đã thu hồi/user đã inactive đều trả `401` kèm head
 | `list_domains` | Danh mục domain | Chỉ `ADMIN`/`SUPERVISOR`/`SUPERADMIN` |
 | `list_holidays` | Danh mục ngày nghỉ, lọc theo năm | Chỉ `ADMIN`/`SUPERVISOR`/`SUPERADMIN` |
 | `get_ttm_policies` | Toàn bộ tiêu chí Time to Market đang active | Chỉ `SUPERVISOR`/`SUPERADMIN` |
+| `calculate_ttm_baseline` | Baseline các khâu của Epic giả định (REQ-20261212-03), cùng kết quả với màn TTM Calculator: nhận `inputs` (≤ 50 bộ `requestType`, `requirementLevel`, `startDate`), trả JSON `ketQua` (Loại yêu cầu, Requirement level, Start date, `thoiGianTtmCntt`, `cacPha` DESIGN/DEV/TEST/Pentest & Change, `ngayR4gDuKien`, `ngayGoliveDuKien`) + `khongTinhDuoc`; không bộ nào tính được → chuỗi `Không có kết quả tính toán. {lỗi}` | Theo quyền Xem màn TTM Calculator |
 | `list_report_filters` | Danh mục domain/dự án/component/lớp dữ liệu — hỗ trợ hỏi sâu kiểu Báo cáo Epic | Mọi role đã xác thực |
 | `get_alert_logic` | Nội dung popup "Logic cảnh báo" dạng dữ liệu (badge + công thức, Rule object, nhóm rule đang áp dụng, chỉ số); `get_ttm_dashboard` từ 27/10/2026 trả thêm widget "Thiếu lý do" (khâu fail / chịu TN chính, tỷ lệ trên Epic Fail, số theo từng dòng breakdown) | Mọi role đã xác thực |
 | `get_ttm_dashboard` | Số liệu màn **TTM Dashboard 2** (`/ttm-dashboard-2`) từ 2026-10-05 (trước đó là TTM dashboard `/dashboard-new`, đã gỡ 11/10/2026): phễu L01…L05bb, chỉ số TTM-CNTT (QLDA)/(QA), TTM-E2E (tập đang xem + toàn công ty), widget Fail / Chậm tiến độ / Sai lệch dữ liệu / Chờ golive / Giải trình Golive, breakdown theo chiều; lọc theo dự án/domain/PM-SM/đơn vị yêu cầu. Dùng chung cache và hàm tính của màn hình (`src/lib/ttm-dashboard-2-summary-service.ts`). Danh sách Epic sau mỗi con số: `list_epic_alerts` + `nhanXet` | Theo RBAC dự án của user gọi |
@@ -108,6 +109,7 @@ hướng dẫn đi xin quyền Xem. `registerTool` chỉ nhận tên thuộc `Mc
 | `list_report_filters` | `epic_reports` |
 | `get_alert_logic` | `help_alert_logic` |
 | `list_projects` / `list_domains` / `list_holidays` / `get_ttm_policies` | `projects` / `domains` / `general_settings` / `status_alert_rules` |
+| `calculate_ttm_baseline` | `ttm_calculator` |
 
 Mỗi lần gọi tool thành công gọi `recordMcpAccessEvent(userId, tokenId)`: cộng dồn
 `mcp_access_daily_stats` (theo user/ngày, tự dọn sau 90 ngày) và cập nhật `last_used_at` của token.

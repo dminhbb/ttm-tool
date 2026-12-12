@@ -2890,6 +2890,7 @@
           <tr><td><code>get_dashboard_summary</code></td><td>Tên cũ giữ lại để chatbot đang dùng không lỗi — trả đúng số liệu của <code>get_ttm_dashboard</code> (màn Dashboard cũ đã gỡ, mục 11.1); nên dùng <code>get_ttm_dashboard</code></td><td>Theo RBAC dự án của user gọi</td></tr>
           <tr><td><code>list_projects</code> / <code>list_domains</code> / <code>list_holidays</code></td><td>Danh mục dự án / domain / ngày nghỉ</td><td>Chỉ ADMIN/SUPERVISOR/SUPERADMIN</td></tr>
           <tr><td><code>get_ttm_policies</code></td><td>Toàn bộ tiêu chí Time to Market đang active</td><td>Chỉ SUPERVISOR/SUPERADMIN</td></tr>
+          <tr><td><code>calculate_ttm_baseline</code></td><td>Baseline các khâu của Epic giả định (từ 12/12/2026), cùng kết quả với màn <strong>TTM Calculator</strong>: nhận <code>inputs</code> (tối đa 50 bộ <code>requestType</code>, <code>requirementLevel</code> 1-4, <code>startDate</code> <code>YYYY-MM-DD</code> hoặc <code>dd/mm/yyyy</code>), trả JSON <code>ketQua</code> gồm Loại yêu cầu, Requirement level, Start date, thời gian TTM-CNTT (ngày làm việc), ngày bắt đầu/kết thúc các pha DESIGN, DEV, TEST, Pentest &amp; Change, ngày R4G và Golive dự kiến cho các bộ hợp lệ (bộ bị bỏ nằm ở <code>khongTinhDuoc</code>); không bộ nào tính được thì trả chuỗi <code>Không có kết quả tính toán. {lỗi}</code></td><td>Theo quyền Xem màn TTM Calculator</td></tr>
           <tr><td><code>get_ttm_dashboard</code></td><td>Số liệu màn <strong>TTM Dashboard 2</strong> (mục 21) — từ 05/10/2026 thay cho TTM Dashboard cũ (mục 11.5, đã gỡ): phễu L01…L05bb, chỉ số TTM-CNTT (QLDA)/TTM-CNTT (QA)/TTM-E2E của tập đang xem và toàn công ty, widget Fail TTM-CNTT / Chậm tiến độ / Sai lệch dữ liệu / Chờ golive / Giải trình Golive, bảng phân tích theo dự án/domain/PM-SM/phân loại Epic/đơn vị yêu cầu/nhóm rule; lọc được theo dự án, domain, PM/SM, đơn vị yêu cầu, nhóm rule. Chỉ trả số tổng hợp — danh sách Epic lấy bằng <code>list_epic_alerts</code></td><td>Theo RBAC dự án của user gọi</td></tr>
           <tr><td><code>search_product_docs</code></td><td>Tìm kiếm (không phân biệt dấu) trong chính Tài liệu sản phẩm này — dùng để hỏi đáp về chức năng, rule cảnh báo và cách tính toán của ứng dụng</td><td>Mọi role đã xác thực</td></tr>
           <tr><td><code>get_product_doc_section</code></td><td>Đọc đầy đủ một mục của Tài liệu sản phẩm theo số mục (vd. <code>8.3</code>); không truyền số mục để lấy mục lục</td><td>Mọi role đã xác thực</td></tr>
@@ -2914,6 +2915,7 @@
           <tr><td><code>list_domains</code></td><td>Quản lý Domain (<code>domains</code>)</td></tr>
           <tr><td><code>list_holidays</code></td><td>Cấu hình ứng dụng / Quản lý chung (<code>general_settings</code>)</td></tr>
           <tr><td><code>get_ttm_policies</code></td><td>Cấu hình cảnh báo (<code>status_alert_rules</code>)</td></tr>
+          <tr><td><code>calculate_ttm_baseline</code></td><td>TTM Calculator (<code>ttm_calculator</code>)</td></tr>
           <tr><td><code>search_news_letters</code>, <code>get_news_letter_article</code></td><td>Bản tin (<code>news_letter</code>)</td></tr>
         </tbody>
       </table>

@@ -45,6 +45,9 @@ describe('feature-access — Ma trận phân quyền blocks the page (2026-10-05
 
 describe('feature-access — Ma trận phân quyền also gates the MCP tools (2026-10-08)', () => {
   it('a tool is refused only when "Xem" is unticked on every screen showing its data', () => {
+    // REQ-20261212-03: baseline Calculator tool follows the TTM Calculator screen only.
+    assert.equal(mcpToolViewDenied('calculate_ttm_baseline', new Set(['ttm_calculator'])), true);
+    assert.equal(mcpToolViewDenied('calculate_ttm_baseline', new Set(['ttm_dashboard_2', 'epic_alerts_15'])), false);
     assert.equal(mcpToolViewDenied('get_ttm_dashboard', new Set(['ttm_dashboard_2'])), true);
     assert.equal(mcpToolViewDenied('get_ttm_dashboard', new Set(['epic_alerts_15'])), false);
     // get_dashboard_summary is the deprecated alias of get_ttm_dashboard — same gate.
@@ -66,7 +69,7 @@ describe('feature-access — Ma trận phân quyền also gates the MCP tools (2
     for (const [tool, entry] of Object.entries(MCP_TOOL_FEATURES)) {
       assert.ok(entry.featureKeys.length > 0 && entry.screen, tool);
     }
-    assert.equal(Object.keys(MCP_TOOL_FEATURES).length, 14);
+    assert.equal(Object.keys(MCP_TOOL_FEATURES).length, 15);
   });
 });
 

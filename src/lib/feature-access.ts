@@ -60,6 +60,8 @@ export const MCP_TOOL_FEATURES = {
   get_dashboard_summary: { featureKeys: ['ttm_dashboard_2'], screen: 'TTM Dashboard 2' },
   // Duyệt Epic (EpicBrowserModal) is opened from both of these screens.
   // The popup "Logic cảnh báo" (menu người dùng) — its matrix key is help_alert_logic.
+  // Baseline các khâu của Epic giả định (REQ-20261212-03) — cùng dữ liệu với màn TTM Calculator.
+  calculate_ttm_baseline: { featureKeys: ['ttm_calculator'], screen: 'TTM Calculator' },
   get_alert_logic: { featureKeys: ['help_alert_logic'], screen: 'Logic cảnh báo' },
   get_epic_detail: {
     featureKeys: ['epic_alerts_15', 'epic_reports'],
