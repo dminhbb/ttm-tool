@@ -11,7 +11,8 @@ export async function GET(request: NextRequest) {
     const user = await requireUser(request, [...CHANGE_LOG_ROLES]);
     void user;
     const page = positiveInt(request.nextUrl.searchParams.get('page')) ?? 1;
-    return NextResponse.json(await getChangeLogPage(page));
+    const q = request.nextUrl.searchParams.get('q')?.trim() || undefined;
+    return NextResponse.json(await getChangeLogPage(page, q));
   } catch (error) {
     if (error instanceof AuthError) {
       return NextResponse.json(

@@ -1,7 +1,44 @@
 {
   "permissions": {
     "allow": [
-      "Bash(\"/c/Program Files/PostgreSQL/18/bin/pg_isready\")"
+      "Bash(\"/c/Program Files/PostgreSQL/18/bin/pg_isready\")",
+      "Bash(claude mcp *)",
+      "Bash(node -e \"console.log\\('test mcp tool access'\\)\")",
+      "PowerShell(claude mcp get ttm-tool-dev 2>&1)",
+      "PowerShell(claude mcp list 2>&1)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:3457/api/mcp)",
+      "Bash(echo \" --- exit: $?\")",
+      "PowerShell(node tools\\\\mcp-dev-proxy\\\\proxy.js 3457)",
+      "Bash(curl -s -o /dev/null -w \"HTTP %{http_code}\" http://localhost:3457/api/mcp)",
+      "Bash(curl -s -X POST http://localhost:3457/api/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{},\"clientInfo\":{\"name\":\"test\",\"version\":\"1.0\"}}}')",
+      "Bash(chmod +x /tmp/mcp_call.sh)",
+      "Bash(curl -s -X POST http://localhost:3457/api/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}')",
+      "Bash(curl -s -X POST http://localhost:3457/api/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"list_epic_alerts\",\"arguments\":{\"alertLevel\":\"FAIL\",\"limit\":200}}}')",
+      "Read(//tmp/**)",
+      "Bash(where python *)",
+      "Bash(cygpath -w /tmp/epic_fail.json)",
+      "Bash(python -c ' *)",
+      "Bash(export PYTHONIOENCODING=utf-8)",
+      "Bash(curl -s -X POST http://localhost:3457/api/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/list\",\"params\":{}}')",
+      "Bash(curl -s -X POST http://localhost:3457/api/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"tools/call\",\"params\":{\"name\":\"get_ttm_dashboard\",\"arguments\":{\"pmSms\":[\"huongdt30\"],\"dimension\":\"project\"}}}')",
+      "Bash(git restore *)",
+      "Bash(git add *)",
+      "Bash(xargs grep -l \"apiFeatureKey\\\\|featureKey\\\\|deniedFeature\")",
+      "Bash(npm test *)",
+      "Bash(npx eslint *)",
+      "Bash(echo \"EXIT: $?\")",
+      "Bash(glab --version)",
+      "Bash(node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/test-register.mjs --test src/lib/__tests__/ttm-calculator-text.test.ts)",
+      "Bash(git commit -m 'docs\\(traceability\\): cập nhật trạng thái REQ-20261120-01 \\(đã commit 11e1224\\) *)",
+      "Bash(npx tsc *)",
+      "Bash(git diff *)",
+      "Bash(git -C \"d:/AI/ttm-tool-mb/qlda-tool\" diff -w -- \"db/install/ttm-monitor-schema.sql\")",
+      "Bash(git -C \"d:/AI/ttm-tool-mb/qlda-tool\" show HEAD:db/install/ttm-monitor-schema.sql)",
+      "Bash(node -e ' *)",
+      "Bash(npm run *)",
+      "Bash(git checkout *)",
+      "Bash(grep -n \"| \\\\`hidden_from_menu\\\\`\\\\|| \\\\`is_pinned\\\\`\\\\|| \\\\`pinned_at\\\\`\\\\|| \\\\`name\\\\`\" docs/database-erd.md)",
+      "Bash(grep -n \"idx_news_letter_articles_order\\\\|news_letter_articles\\\\`</td><td>\\\\|hidden_from_menu\\\\`</code>\" public/docs/product-guide.html)"
     ]
   }
 }

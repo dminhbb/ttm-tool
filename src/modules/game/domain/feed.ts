@@ -1,19 +1,21 @@
 import { addDays, type IsoDate } from './dates';
 import { rarityOf, trollLine } from './species';
 import type { TarotTopic } from './tarot-readings';
-import type { BuffType, GameEvent, PetSnapshot } from './types';
+import type { BuffType, GameEvent, NoelItem, PetSnapshot } from './types';
 
 export type PublicFeedType = 'hatch' | 'legend';
 export type PrivateFeedType =
   | 'egg_spoiled' | 'egg_shielded' | 'pet_hungry' | 'pet_away' | 'pet_returned' | 'pet_dead'
-  | 'tarot_ticket' | 'tarot_drawn' | 'buff_expired';
+  | 'tarot_ticket' | 'tarot_drawn' | 'buff_expired'
+  | 'noel_ticket' | 'noel_drawn' | 'noel_attached' | 'noel_expired' | 'pet_born' | 'pair_birth_skipped';
 export type FeedType = PublicFeedType | PrivateFeedType;
 
 export const PUBLIC_FEED_TYPES: PublicFeedType[] = ['hatch', 'legend'];
 
 export const FEED_TYPE_LABEL: Record<PublicFeedType, string> = {
   hatch: 'Tin nở trứng',
-  legend: 'Tin pet lên Huyền thoại',
+  // Type id kept as 'legend' so stored feed rows and muted-type prefs stay valid; since REQ-20261203-10 it covers every level-up.
+  legend: 'Tin pet lên level',
 };
 
 export interface FeedPayload {
@@ -27,6 +29,11 @@ export interface FeedPayload {
   wishId?: number | null;
   reason?: 'second_starvation' | 'not_recalled';
   wasted?: boolean;
+  /** Christmas accessory (REQ-20261209-01). */
+  item?: NoelItem | null;
+  outcome?: 'pending' | 'skipped' | 'missed';
+  /** pet_born: the baby went to the partner's collection. */
+  gifted?: boolean;
 }
 
 export interface FeedItem {
@@ -49,16 +56,16 @@ export const DEFAULT_FEED_PREFS: FeedPrefs = { mutedTypes: [], hiddenUserIds: []
 
 type Draft = Omit<FeedItem, 'id' | 'seq' | 'actorId'>;
 
-/** Maps engine events to feed entries. Only hatches and legendary level-ups are public (NT-01, NT-05);
- * everything that could embarrass the owner stays private (NT-06). */
-export function eventToFeedDraft(event: GameEvent, maxLevel: number): Draft | null {
+/** Maps engine events to feed entries. Hatches and every level-up (Lv2..Lv5) are public (NT-01, NT-05,
+ * REQ-20261203-10); everything that could embarrass the owner stays private (NT-06). */
+export function eventToFeedDraft(event: GameEvent): Draft | null {
   const pub = (type: PublicFeedType, payload: FeedPayload): Draft => ({ date: event.date, type, visibility: 'public', payload });
   const priv = (type: PrivateFeedType, payload: FeedPayload): Draft => ({ date: event.date, type, visibility: 'private', payload });
   switch (event.type) {
     case 'hatch':
       return pub('hatch', { pet: event.pet, troll: trollLine(event.pet.species, event.pet.variant), rarity: rarityOf(event.pet.species) });
     case 'level_up':
-      return event.level >= maxLevel ? pub('legend', { pet: event.pet }) : null;
+      return pub('legend', { pet: event.pet });
     case 'egg_spoiled':
       return priv('egg_spoiled', { rottenEggs: event.rottenEggs });
     case 'egg_shielded':
@@ -77,16 +84,28 @@ export function eventToFeedDraft(event: GameEvent, maxLevel: number): Draft | nu
       return priv('tarot_drawn', { cardId: event.cardId, buff: event.reward, topic: event.topic, wishId: event.wishId });
     case 'buff_expired':
       return priv('buff_expired', { buff: event.buff });
+    case 'noel_ticket':
+      return priv('noel_ticket', { wasted: event.wasted });
+    case 'noel_drawn':
+      return priv('noel_drawn', { item: event.item, outcome: event.outcome });
+    case 'noel_attached':
+      return priv('noel_attached', { item: event.item, pet: event.pet });
+    case 'noel_expired':
+      return priv('noel_expired', {});
+    case 'pet_born':
+      return priv('pet_born', { pet: event.pet, gifted: event.gifted });
+    case 'pair_birth_skipped':
+      return priv('pair_birth_skipped', {});
     default:
       return null;
   }
 }
 
-export function appendEvents(feed: FeedItem[], nextSeq: number, actorId: string, events: GameEvent[], maxLevel: number): { feed: FeedItem[]; nextSeq: number } {
+export function appendEvents(feed: FeedItem[], nextSeq: number, actorId: string, events: GameEvent[]): { feed: FeedItem[]; nextSeq: number } {
   const out = [...feed];
   let seq = nextSeq;
   for (const event of events) {
-    const draft = eventToFeedDraft(event, maxLevel);
+    const draft = eventToFeedDraft(event);
     if (!draft) continue;
     out.push({ ...draft, id: `f${seq}`, seq, actorId });
     seq += 1;

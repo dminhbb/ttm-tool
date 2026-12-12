@@ -1,6 +1,7 @@
 import type { FeedItem, FeedPrefs } from '../domain/feed';
+import { isOpenPair, type PairRecord } from '../domain/pairing';
 import type { PlayerState } from '../domain/types';
-import type { FeedDraft, GameStore, PlayerRecord, RngLogDraft } from '../application/game-store';
+import type { FeedDraft, GameStore, GameTx, PlayerRecord, RngLogDraft } from '../application/game-store';
 
 const RNG_LOG_LIMIT = 500;
 
@@ -8,6 +9,44 @@ const RNG_LOG_LIMIT = 500;
 export class MemoryGameStore implements GameStore {
   readonly kind = 'memory' as const;
   private readonly players = new Map<string, PlayerRecord>();
+  private readonly pairs = new Map<string, PairRecord>();
+  private pairSeq = 1;
+  private txChain: Promise<unknown> = Promise.resolve();
+
+  async listOpenPairs(): Promise<PairRecord[]> {
+    return [...this.pairs.values()].filter(isOpenPair).map((p) => structuredClone(p));
+  }
+
+  /** One transaction at a time; writes are staged and applied only when `fn` succeeds (like a rollback). */
+  transact<T>(fn: (tx: GameTx) => Promise<T>): Promise<T> {
+    const run = this.txChain.then(async () => {
+      const stagedPlayers = new Map<string, PlayerRecord>();
+      const stagedPairs = new Map<string, PairRecord>();
+      const view = () => new Map([...this.pairs, ...stagedPairs]);
+      const tx: GameTx = {
+        openPairs: async () => [...view().values()].filter(isOpenPair).map((p) => structuredClone(p)),
+        savePair: async (pair) => {
+          const saved = { ...structuredClone(pair), id: pair.id || String(this.pairSeq + stagedPairs.size) };
+          stagedPairs.set(saved.id, saved);
+          return structuredClone(saved);
+        },
+        loadPlayer: async (userId) => {
+          const found = stagedPlayers.get(userId) ?? this.players.get(userId);
+          return found ? structuredClone(found) : null;
+        },
+        savePlayer: async (userId, record) => { stagedPlayers.set(userId, structuredClone(record)); },
+      };
+      const result = await fn(tx);
+      for (const [id, pair] of stagedPairs) {
+        this.pairs.set(id, pair);
+        this.pairSeq = Math.max(this.pairSeq, Number(id) + 1);
+      }
+      for (const [id, record] of stagedPlayers) this.players.set(id, record);
+      return result;
+    });
+    this.txChain = run.catch(() => undefined);
+    return run;
+  }
   private readonly prefs = new Map<string, FeedPrefs>();
   private feed: FeedItem[] = [];
   private seq = 1;

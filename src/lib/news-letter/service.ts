@@ -34,8 +34,8 @@ import {
  *
  * Who sees what (checked here, never only in the screens):
  *   - a published article: every role listed in its visible_roles;
- *   - a draft (Published off): its author only — another SUPERADMIN neither sees nor edits it;
- *   - writing (create / edit / delete, categories, uploads): SUPERADMIN, and only on an article they can see.
+ *   - a draft (Published off): its author only — another SUPERADMIN/ADMIN neither sees nor edits it;
+ *   - writing (create / edit / delete, categories, uploads): SUPERADMIN or ADMIN, and only on an article they can see.
  * Order: first_published_at (set the first time the article is published), newest first; a draft has none and sorts by
  * its creation date. "Bài viết trước / sau" walk the published articles the viewer may read — drafts are skipped.
  * "Ẩn trên menu" (2026-11-10): the article still opens by its id, but only SUPERADMIN finds it in the contents, the
@@ -60,7 +60,7 @@ export class NewsLetterError extends Error {
 }
 
 export function canWriteNewsLetter(viewer: NewsLetterViewer): boolean {
-  return viewer.role === 'SUPERADMIN';
+  return viewer.role === 'SUPERADMIN' || viewer.role === 'ADMIN';
 }
 
 /** SQL: the viewer ($1 = user id, $2 = role) may read article `a`. */
@@ -280,7 +280,7 @@ export async function hasUnreadNewsLetter(viewer: NewsLetterViewer): Promise<boo
 // ---- Editing ---------------------------------------------------------------------------------------------------
 
 function requireWriter(viewer: NewsLetterViewer): void {
-  if (!canWriteNewsLetter(viewer)) throw new NewsLetterError('Chỉ SUPERADMIN được soạn bài viết.', 403);
+  if (!canWriteNewsLetter(viewer)) throw new NewsLetterError('Chỉ SUPERADMIN/ADMIN được soạn bài viết.', 403);
 }
 
 /** The article as the editor loads it (raw stored fields); the same visibility rule as reading. */

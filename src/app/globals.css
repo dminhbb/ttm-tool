@@ -1239,6 +1239,24 @@ button:not(:disabled), [role="button"]:not([aria-disabled="true"]) { cursor: poi
 ::selection { background: var(--accent-soft); }
 :focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
+/* Viền sọc đỏ trắng Noel toàn trang (REQ-20261210-04) — bật bằng class `noel-border` trên <html>
+   do src/lib/noel-border.ts thêm khi ngày nằm trong khoảng [10/12/2026, 1/1/2027).
+   Kiểu/màu lấy từ panel "Sở thú Giáng Sinh" (src/components/game/game.css): --gp-noel-red #d6303a,
+   --gp-noel-white #fffaf0, repeating-linear-gradient(45deg, … 0 10px, … 10px 20px). Một thanh sọc
+   position:fixed bám mép DƯỚI màn hình trên mọi trang (viền trên đã bỏ theo yêu cầu 10/12/2026);
+   pointer-events:none để không chặn thao tác. */
+html.noel-border::after {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 8px;
+  z-index: 9999;
+  pointer-events: none;
+  background: repeating-linear-gradient(45deg, #d6303a 0 10px, #fffaf0 10px 20px);
+}
+
 /* Gecko-inspired layout and component contracts. */
 .glass-surface { background: var(--surface-app); box-shadow: none; }
 .sidebar-surface { background: var(--surface-sidebar); }

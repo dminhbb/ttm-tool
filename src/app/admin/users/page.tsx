@@ -43,6 +43,32 @@ type BulkDelete = { ids: number[]; type: 'registrations' | 'tickets'; usernames?
 
 const emptyUser = (): UserInput => ({ domainIds: [], email: '', fullName: '', isActive: true, password: '', projectComponents: {}, projectIds: [], role: 'USER' });
 const randomPassword = () => generateCompliantPassword();
+/** Copies text to the clipboard — the async API where the page is a secure context, else the old selection way. */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to the selection way.
+  }
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.style.position = 'fixed';
+  area.style.opacity = '0';
+  document.body.appendChild(area);
+  area.select();
+  let copied = false;
+  try {
+    copied = document.execCommand('copy');
+  } catch {
+    copied = false;
+  }
+  area.remove();
+  return copied;
+}
 const PAGE_SIZE = 20;
 /** Tab "Báo cáo user": 30 users per page (owner 2026-11-02). */
 const REPORT_PAGE_SIZE = 30;
@@ -233,6 +259,14 @@ export default function UsersPage() {
     else setMessage({ text: result.error || 'Không thể xóa user.', type: 'error' });
   };
 
+  /** Generates a new random password into `password`, copies it to the clipboard and toasts — REQ-20261210-03. */
+  const generateAndCopyPassword = async () => {
+    const pw = randomPassword();
+    setPassword(pw);
+    await copyText(pw);
+    showToast('Đã copy mật khẩu mới vào clipboard.', 3000);
+  };
+
   const reset = async () => {
     if (resetTickets.length === 0) return;
     const v = validatePassword(password);
@@ -290,7 +324,7 @@ export default function UsersPage() {
     {message && <Alert title={message.type === 'success' ? 'Thông báo' : 'Lỗi'} variant={message.type}>{message.text}</Alert>}
     <Card><CardHeader><CardTitle>{tab === 'users' ? 'Quản lý user' : tab === 'reset' ? 'Yêu cầu cấp lại mật khẩu' : tab === 'report' ? 'Báo cáo user' : 'Duyệt đăng ký mới'}</CardTitle>
       {tab === 'users' && <div className="flex gap-2"><Button size="sm" onClick={() => { setBulkUsernames(''); setCreatingBulk(true); }} variant="outline">Thêm nhiều user</Button><Button size="sm" icon={<Plus className="size-4" weight="bold" />} onClick={() => { setCreateForm(emptyUser()); setCreating(true); }}>Thêm user</Button></div>}
-      {tab === 'reset' && selectedTicketIds.length > 0 && <div className="ui-button-group flex gap-2"><Button onClick={() => setBulkDelete({ ids: selectedTicketIds, type: 'tickets' })} size="sm" variant="danger">Xóa ({selectedTicketIds.length})</Button><Button onClick={() => { const selected = tickets.filter((ticket) => selectedTicketIds.includes(ticket.id) && ticket.userId !== null); setResetTickets(selected); setPassword(randomPassword()); }} size="sm">Cấp lại mật khẩu ({selectedTicketIds.length})</Button></div>}
+      {tab === 'reset' && selectedTicketIds.length > 0 && <div className="ui-button-group flex gap-2"><Button onClick={() => setBulkDelete({ ids: selectedTicketIds, type: 'tickets' })} size="sm" variant="danger">Xóa ({selectedTicketIds.length})</Button><Button onClick={() => { const selected = tickets.filter((ticket) => selectedTicketIds.includes(ticket.id) && ticket.userId !== null); setResetTickets(selected); void generateAndCopyPassword(); }} size="sm">Cấp lại mật khẩu ({selectedTicketIds.length})</Button></div>}
       {tab === 'registrations' && selectedRegistrationIds.length > 0 && <div className="ui-button-group flex gap-2"><Button onClick={() => setBulkDelete({ ids: selectedRegistrationIds, type: 'registrations', usernames: inactiveUsers.filter((u) => selectedRegistrationIds.includes(u.id)).map((u) => extractUsername(u.email)) })} size="sm" variant="danger">Xóa ({selectedRegistrationIds.length})</Button><Button size="sm" variant="outline" onClick={() => void markRegistrationsRead(selectedRegistrationIds)}>Đã đọc ({selectedRegistrationIds.length})</Button><Button onClick={() => requestApproval(inactiveUsers.filter((user) => selectedRegistrationIds.includes(user.id)))} size="sm">Duyệt đăng ký ({selectedRegistrationIds.length})</Button></div>}
     </CardHeader><CardBody>
       <DataTableToolbar onReset={() => { setSearchTerm(''); setPage(1); }} onSearchChange={(value) => { setSearchTerm(value); setPage(1); }} placeholder={tab === 'users' ? 'Tìm username, email, họ tên, Domain, Dự án hoặc role' : tab === 'reset' ? 'Tìm username, email hoặc thời gian gửi' : tab === 'report' ? 'Tìm username, họ tên, role, Domain, dự án hoặc component' : 'Tìm username, email, họ tên hoặc Domain'} searchValue={searchTerm} />
@@ -308,7 +342,7 @@ export default function UsersPage() {
         <TH className="text-center" title="Số lượt xem lịch sử cảnh báo Epic, duyệt Epic và chuyển trang trên màn hình quản lý Epic (cộng dồn theo ngày)">Dữ liệu</TH>
         <TH>Hành động</TH>
       </TR></THead><TBody>{pageUsers.map((user, index) => <TR key={user.id}><TD>{(currentUserPage - 1) * PAGE_SIZE + index + 1}</TD><TD className="font-semibold text-fb-text-primary">{extractUsername(user.email)}</TD><TD>{user.email}</TD><TD>{user.fullName}</TD><TD className="min-w-[160px] max-w-[260px] whitespace-normal">{domainName(user)}</TD><TD>{projectKeys(user)}</TD><TD><Badge variant="info">{user.role}</Badge></TD><TD><Badge variant={user.isActive ? 'success' : 'neutral'}>{user.isActive ? 'Active' : 'Inactive'}</Badge></TD><TD className="text-center">{user.usageStats.loginCount}</TD><TD className="text-center">{user.usageStats.featureCount}</TD><TD className="text-center">{user.usageStats.dataCount}</TD><TD><TableAction onClick={() => { setEditing({ ...user }); setEditTab('info'); setEditNewPassword(''); setEditConfirmPassword(''); setShowEditNewPassword(false); setShowEditConfirmPassword(false); }} variant="info">Chỉnh sửa</TableAction></TD></TR>)}</TBody></Table></TableContainer><Pagination currentPage={currentUserPage} onPageChange={setPage} pageSize={PAGE_SIZE} totalItems={visibleUsers.length} itemLabel="user" /></> : <p className="text-fb-text-secondary">Không tìm thấy user phù hợp.</p>)}
-      {tab === 'reset' && (tickets.length ? (visibleTickets.length ? <TableContainer><Table><THead><TR><TH className="text-center"><input aria-label="Chọn tất cả yêu cầu cấp lại mật khẩu" checked={visibleTickets.length > 0 && visibleTickets.every((ticket) => selectedTicketIds.includes(ticket.id))} onChange={(event) => setSelectedTicketIds(event.target.checked ? [...new Set([...selectedTicketIds, ...visibleTickets.map((ticket) => ticket.id)])] : selectedTicketIds.filter((id) => !visibleTickets.some((ticket) => ticket.id === id)))} type="checkbox" /></TH><TH>Username</TH><TH>Email</TH><TH>Thời gian gửi</TH><TH>Hành động</TH></TR></THead><TBody>{visibleTickets.map((ticket) => <TR key={ticket.id}><TD className="text-center"><input aria-label={`Chọn yêu cầu của ${extractUsername(ticket.email)}`} checked={selectedTicketIds.includes(ticket.id)} onChange={(event) => toggle(ticket.id, event.target.checked, selectedTicketIds, setSelectedTicketIds)} type="checkbox" /></TD><TD className="font-semibold text-fb-text-primary">{extractUsername(ticket.email)}</TD><TD>{ticket.email}</TD><TD>{ticket.createdAt}</TD><TD>{ticket.userId ? <TableAction onClick={() => { setResetTickets([ticket]); setPassword(randomPassword()); }} variant="warning">Cấp lại</TableAction> : 'Không tìm thấy user'}</TD></TR>)}</TBody></Table></TableContainer> : <p className="text-fb-text-secondary">Không tìm thấy ticket phù hợp.</p>) : <p className="text-fb-text-secondary">Không có ticket đang chờ.</p>)}
+      {tab === 'reset' && (tickets.length ? (visibleTickets.length ? <TableContainer><Table><THead><TR><TH className="text-center"><input aria-label="Chọn tất cả yêu cầu cấp lại mật khẩu" checked={visibleTickets.length > 0 && visibleTickets.every((ticket) => selectedTicketIds.includes(ticket.id))} onChange={(event) => setSelectedTicketIds(event.target.checked ? [...new Set([...selectedTicketIds, ...visibleTickets.map((ticket) => ticket.id)])] : selectedTicketIds.filter((id) => !visibleTickets.some((ticket) => ticket.id === id)))} type="checkbox" /></TH><TH>Username</TH><TH>Email</TH><TH>Thời gian gửi</TH><TH>Hành động</TH></TR></THead><TBody>{visibleTickets.map((ticket) => <TR key={ticket.id}><TD className="text-center"><input aria-label={`Chọn yêu cầu của ${extractUsername(ticket.email)}`} checked={selectedTicketIds.includes(ticket.id)} onChange={(event) => toggle(ticket.id, event.target.checked, selectedTicketIds, setSelectedTicketIds)} type="checkbox" /></TD><TD className="font-semibold text-fb-text-primary">{extractUsername(ticket.email)}</TD><TD>{ticket.email}</TD><TD>{ticket.createdAt}</TD><TD>{ticket.userId ? <TableAction onClick={() => { setResetTickets([ticket]); void generateAndCopyPassword(); }} variant="warning">Cấp lại</TableAction> : 'Không tìm thấy user'}</TD></TR>)}</TBody></Table></TableContainer> : <p className="text-fb-text-secondary">Không tìm thấy ticket phù hợp.</p>) : <p className="text-fb-text-secondary">Không có ticket đang chờ.</p>)}
       {tab === 'registrations' && (visibleInactiveUsers.length ? <TableContainer><Table><THead><TR><TH className="text-center"><input aria-label="Chọn tất cả đăng ký mới" checked={visibleInactiveUsers.length > 0 && visibleInactiveUsers.every((user) => selectedRegistrationIds.includes(user.id))} onChange={(event) => setSelectedRegistrationIds(event.target.checked ? [...new Set([...selectedRegistrationIds, ...visibleInactiveUsers.map((user) => user.id)])] : selectedRegistrationIds.filter((id) => !visibleInactiveUsers.some((user) => user.id === id)))} type="checkbox" /></TH><TH>Username</TH><TH>Email</TH><TH>Họ tên</TH><TH>Domain</TH><TH>Hành động</TH></TR></THead><TBody>{visibleInactiveUsers.map((user) => <TR key={user.id}><TD className="text-center"><input aria-label={`Chọn đăng ký của ${extractUsername(user.email)}`} checked={selectedRegistrationIds.includes(user.id)} onChange={(event) => toggle(user.id, event.target.checked, selectedRegistrationIds, setSelectedRegistrationIds)} type="checkbox" /></TD><TD className={readRegistrationSet.has(user.id) ? 'text-fb-text-primary' : 'font-bold text-fb-text-primary'}>{extractUsername(user.email)}{!readRegistrationSet.has(user.id) && <Badge className="ml-1.5" variant="info">Mới</Badge>}</TD><TD>{user.email}</TD><TD>{user.fullName}</TD><TD>{domainName(user)}</TD><TD><div className="flex flex-wrap items-center gap-2"><TableAction onClick={() => requestApproval([user])} variant="info">Duyệt</TableAction>{readRegistrationSet.has(user.id) ? <span className="text-xs text-fb-text-placeholder">Đã đọc</span> : <TableAction onClick={() => void markRegistrationsRead([user.id])} variant="neutral">Đã đọc</TableAction>}</div></TD></TR>)}</TBody></Table></TableContainer> : <p className="text-fb-text-secondary">Không tìm thấy đăng ký phù hợp.</p>)}
       {tab === 'report' && (reportRows === null
         ? <p className="text-fb-text-secondary">Đang tải báo cáo user…</p>
@@ -350,6 +384,7 @@ export default function UsersPage() {
             setEditConfirmPassword(gen);
             setShowEditNewPassword(true);
             setShowEditConfirmPassword(true);
+            void copyText(gen).then(() => showToast('Đã copy mật khẩu mới vào clipboard.', 3000));
           }} size="sm" type="button" variant="outline">Tạo ngẫu nhiên</Button>
         </div>
         <div className="mt-4 flex flex-col gap-4">
@@ -365,7 +400,7 @@ export default function UsersPage() {
       </section>
       </div>
     </div>}</Modal>
-    <Modal isOpen={resetTickets.length > 0} onClose={() => setResetTickets([])} title="Cấp lại mật khẩu" footer={<><Button onClick={() => { setBulkDelete({ ids: resetTickets.map((ticket) => ticket.id), type: 'tickets' }); setResetTickets([]); }} variant="danger">Xóa yêu cầu</Button><Button onClick={() => setPassword(randomPassword())} variant="outline">Tạo ngẫu nhiên</Button><Button onClick={reset}>Lưu</Button></>}><div className="flex flex-col gap-4"><p className="text-fb-text-secondary">Mật khẩu mới sẽ áp dụng cho {resetTickets.length} user đã chọn.</p><p className="text-xs font-medium text-fb-blue">Quy tắc mật khẩu: {PASSWORD_REQUIREMENTS_GUIDE}</p><Input label="Mật khẩu mới" maxLength={PASSWORD_MAX_LENGTH} onChange={(event) => setPassword(event.target.value)} value={password} /></div></Modal>
+    <Modal isOpen={resetTickets.length > 0} onClose={() => setResetTickets([])} title="Cấp lại mật khẩu" footer={<><Button onClick={() => { setBulkDelete({ ids: resetTickets.map((ticket) => ticket.id), type: 'tickets' }); setResetTickets([]); }} variant="danger">Xóa yêu cầu</Button><Button onClick={() => void generateAndCopyPassword()} variant="outline">Tạo ngẫu nhiên</Button><Button onClick={reset}>Lưu</Button></>}><div className="flex flex-col gap-4"><p className="text-fb-text-secondary">Mật khẩu mới sẽ áp dụng cho {resetTickets.length} user đã chọn.</p><p className="text-xs font-medium text-fb-blue">Quy tắc mật khẩu: {PASSWORD_REQUIREMENTS_GUIDE}</p><Input label="Mật khẩu mới" maxLength={PASSWORD_MAX_LENGTH} onChange={(event) => setPassword(event.target.value)} value={password} /></div></Modal>
     <ConfirmDialog confirmLabel="Xóa user" description={`Bạn có chắc muốn xóa user ${deleting ? extractUsername(deleting.email) : ''}?`} isOpen={deleting !== null} onClose={() => setDeleting(null)} onConfirm={remove} steps={1} title="Xóa user" />
     <ConfirmDialog confirmLabel="Xóa" description={`Bạn có chắc muốn xóa ${bulkDelete?.ids.length ?? 0} ${bulkDelete?.type === 'tickets' ? 'yêu cầu cấp lại mật khẩu' : 'yêu cầu đăng ký mới'} đã chọn?`} isOpen={bulkDelete !== null} onClose={() => setBulkDelete(null)} onConfirm={deleteSelected} steps={1} title="Xóa các mục đã chọn" />
   </div>;

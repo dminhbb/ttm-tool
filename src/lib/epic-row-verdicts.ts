@@ -116,7 +116,7 @@ const ALERT_FILTER_OPTIONS: { label: string; value: AlertFilterValue }[] = [
   { label: 'Không áp dụng rule TTM-CNTT — theo nhóm rule (loại khỏi L02)', value: 'TTM_NO_CNTT_RULE' },
   { label: 'Sai lệch dữ liệu (trong phạm vi TTM-CNTT)', value: 'DATA_ANOMALY_IN_SCOPE' },
   { label: 'Chưa có R4G Date (trong phạm vi TTM-CNTT)', value: 'MISSING_R4G_IN_SCOPE' },
-  { label: 'L04a — Epic hoàn thành (có R4G Date)', value: 'TTM_ELIGIBLE_IN_SCOPE' },
+  { label: 'L04a — Ready for Golive (có R4G Date)', value: 'TTM_ELIGIBLE_IN_SCOPE' },
   { label: 'L05aa — Epic đạt TTM-CNTT', value: 'TTM_PASS_IN_SCOPE' },
   { label: 'L05ab — Epic không đạt TTM-CNTT (nhóm 1: trễ R4G)', value: 'TTM_LATE_IN_SCOPE' },
   { label: 'L05ac — Epic chưa kết luận (không tính được Target)', value: 'TTM_NOT_SCORED_IN_SCOPE' },

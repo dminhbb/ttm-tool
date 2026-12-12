@@ -4,7 +4,6 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import './epic-alerts-15.css';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Modal } from '@/components/ui/Modal';
 import { StatusColorLegend } from '@/components/ui/StatusColorLegend';
 import { TableSkeleton } from '@/components/ui/Skeleton';
 import { Table, TableContainer, TBody, TD, TH, THead, TR } from '@/components/ui/Table';
@@ -14,9 +13,7 @@ import { PopupMenuButton } from '@/components/ui/PopupMenuButton';
 import { EpicMarkCell } from '@/components/epic-mark/EpicMarkCell';
 import { JiraLinkButton } from '@/components/epic-alerts/JiraLinkButton';
 import { EpicMarkModal } from '@/components/epic-mark/EpicMarkModal';
-import { EpicAlertTimeline } from '@/components/epic-alerts/EpicAlertTimeline';
 import { EpicStatWidgets } from '@/components/epic-alerts/EpicStatWidgets';
-import { DataAnomalyList } from '@/components/epic-alerts/DataAnomalyDetail';
 import { EpicCommentCell, TtmCnttPassCell } from '@/components/epic-alerts/EpicCommentCell';
 import { ALERT_FILTER_SELECT_OPTIONS, ALERT_FILTER_VALUES, PINNED_ALERT_FILTER_VALUES, matchesAlertFilter, matchesMarkFilter } from '@/lib/epic-row-verdicts';
 import type { AlertFilterValue } from '@/lib/epic-row-verdicts';
@@ -564,81 +561,20 @@ const PINNED_REQUESTING_UNITS = ['Khối Ngân hàng số', 'Khối Vận hành'
  * same `SearchableMultiSelect` component as "Loại epic". */
 const PINNED_STATUS_FILTER_VALUES = ['To Do', 'In PO', 'Design', 'In Progress', 'R4GOLIVE', 'Released'] as const;
 
-function AlertHistoryButton({ row, onOpen }: { row: EpicAlertRowPhased; onOpen: (row: EpicAlertRowPhased) => void }) {
+/** REQ-20261210-06: the alert icon now opens the single "Thông tin Epic" popup (EpicMarkModal) — on the
+ * "Lịch sử cảnh báo" tab when the Epic has alert history (the icon is coloured), else on its default tab. */
+function AlertHistoryButton({ hasAlertHistory, onOpen }: { hasAlertHistory: boolean; onOpen: (toAlertTab: boolean) => void }) {
   return (
     <button
       type="button"
-      className={`ttm-alert-history-trigger${row.hasAlertHistory ? ' has-history' : ''}`}
-      title={row.hasAlertHistory ? 'Xem lịch sử cảnh báo Epic' : 'Epic chưa có lịch sử cảnh báo'}
-      onClick={() => { trackDataUsage(); onOpen(row); }}
+      className={`ttm-alert-history-trigger${hasAlertHistory ? ' has-history' : ''}`}
+      title={hasAlertHistory ? 'Xem lịch sử cảnh báo Epic' : 'Epic chưa có lịch sử cảnh báo'}
+      onClick={() => { trackDataUsage(); onOpen(hasAlertHistory); }}
     >
       <Warning weight="fill" size={16} />
     </button>
   );
 }
-
-function AlertPopupField({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="ttm-alert-popup-field">
-      <span className="ttm-alert-popup-field-label">{label}</span>
-      <span className="ttm-alert-popup-field-value">{value}</span>
-    </div>
-  );
-}
-
-function AlertHistoryPanel({ row, onClose }: { row: EpicAlertRowPhased; onClose: () => void }) {
-  // R4GOLIVE/Released "hoàn thành" — tính trực tiếp từ chính PhaseCell.isDone đã hiển thị ở cột
-  // R4GOLIVE/RELEASE của dòng này (evaluated live, epic-phase-completion-service.ts); không có bảng
-  // lưu mốc hoàn thành — nên 2 mốc này luôn "có" ngay khi Epic đã qua giai đoạn tương ứng.
-  const computedMilestones: { date: string; label: string }[] = [];
-  if (row.stages.r4golive.isDone && row.r4gDate) computedMilestones.push({ label: 'R4GOLIVE', date: row.r4gDate });
-  if (row.stages.release.isDone && row.dueDate) computedMilestones.push({ label: 'Released', date: row.dueDate });
-
-  return (
-    <Modal isOpen onClose={onClose} title={`Epic History — ${row.epicKey}`} maxWidth="2xl">
-      <div className="ttm-alert-popup">
-        <div className="ttm-alert-popup-left">
-          <AlertPopupField label="Summary" value={row.epicName || '-'} />
-          <AlertPopupField label="Tên dự án" value={row.projectName || '-'} />
-          <AlertPopupField label="Ngày duyệt ý tưởng (T0)" value={formatDate(row.t0IdeaApprovedDate)} />
-          <AlertPopupField label="Start Date (T1)" value={formatDate(row.t1StartDate)} />
-          <AlertPopupField label="Status" value={row.currentStatus || '-'} />
-          <AlertPopupField label="PM/SM" value={row.ownerName || '-'} />
-          <AlertPopupField label="Domain (của PM/SM)" value={row.domainName || '-'} />
-          <AlertPopupField label="Đơn vị yêu cầu" value={row.requestingUnit || '-'} />
-          <AlertPopupField label="Nhóm rule (Rule Management)" value={row.ruleGroupName || (row.ttmExclusion ? 'Epic ngoại lệ — không xét' : '-')} />
-          <AlertPopupField label="Lớp dữ liệu đang sử dụng" value={formatDate(row.dataLayerDate)} />
-        </div>
-        <div className="ttm-alert-popup-right">
-          {row.dataAnomalyViolations.length > 0 && (
-            <>
-              <h4 className="ttm-alert-popup-section-title">Sai lệch dữ liệu ({row.dataAnomalyViolations.length})</h4>
-              <DataAnomalyList violations={row.dataAnomalyViolations} />
-            </>
-          )}
-          <h4 className={`ttm-alert-popup-section-title${row.dataAnomalyViolations.length > 0 ? ' ttm-alert-popup-section-title-spaced' : ''}`}>Dòng thời gian cảnh báo</h4>
-          <EpicAlertTimeline epicKey={row.epicKey} />
-
-          <h4 className="ttm-alert-popup-section-title ttm-alert-popup-section-title-spaced">Mốc hoàn thành</h4>
-          {computedMilestones.length === 0 ? (
-            <p className="ttm-alert-popup-right-empty">Chưa có mốc hoàn thành nào được ghi nhận.</p>
-          ) : (
-            <ul className="ttm-alert-history-list">
-              {computedMilestones.map((milestone) => (
-                <li key={milestone.label} className="ttm-alert-history-item">
-                  <span className="ttm-badge-achieved">{milestone.label}</span>
-                  <span className="ttm-alert-history-status">Hoàn thành</span>
-                  <span className="ttm-alert-history-date">{formatDate(milestone.date)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
 
 interface EpicAlertFilterOptions {
   domainProjectKeys: Record<string, string[]>;
@@ -752,6 +688,9 @@ function EpicAlerts15Screen() {
   const [retypedFilter, setRetypedFilter] = useState(deepLinkFilters.retyped);
   const [markedPmSmFilters, setMarkedPmSmFilters] = useState<string[]>([]);
   const [markEpicKey, setMarkEpicKey] = useState<string | null>(null);
+  // REQ-20261210-06: which tab of "Thông tin Epic" to open on — an alert icon on an Epic with history opens
+  // straight onto "Lịch sử cảnh báo" (`ALERT`); everything else uses the default (first) tab.
+  const [markEpicInitialTab, setMarkEpicInitialTab] = useState<'COMMENT' | 'ALERT'>('COMMENT');
   const [page, setPage] = useState(1);
   // The login notice links here while this screen may already be open: switch the filter on then too.
   const markMineParam = searchParams.get('markFilter') === 'MINE';
@@ -790,7 +729,6 @@ function EpicAlerts15Screen() {
   // "Mở rộng cột": any column collapsed → expand every one; all expanded → back to the default collapsed set.
   const anyColumnCollapsed = collapsedColumns.size > 0;
   const toggleAllColumns = () => setCollapsedColumns(anyColumnCollapsed ? new Set() : new Set(DEFAULT_COLLAPSED_COLUMNS));
-  const [alertHistoryRow, setAlertHistoryRow] = useState<EpicAlertRowPhased | null>(null);
   const viewIssueBaseUrl = useJiraViewIssueUrl();
 
   const availableLayerDates = data?.availableLayerDates ?? EMPTY_LAYER_DATES;
@@ -1760,7 +1698,7 @@ function EpicAlerts15Screen() {
               <TR>
                 <TH className="ttm-col-index text-center align-top" title="Số thứ tự dòng trên bảng đang hiển thị">#</TH>
                 <TH className={`ttm-epic-col-sticky ttm-col-border-right text-left align-top ${compact ? 'min-w-[160px]' : 'min-w-[200px]'}`} title="issues.issue_key / issues.issue_name">EPIC</TH>
-                <TH className="ttm-cw-shrink ttm-col-tight w-[1%] min-w-[44px] text-center align-top" title="Epic có comment (cờ: cam = Giao việc To do, xanh lá = Done) và/hoặc bạn đã ẩn (mắt gạch chéo) — bấm để mở Review Notes">REVIEW</TH>
+                <TH className="ttm-cw-shrink ttm-col-tight w-[1%] min-w-[44px] text-center align-top" title="Epic có comment (cờ: cam = Giao việc To do, xanh lá = Done) và/hoặc bạn đã ẩn (mắt gạch chéo) — bấm để mở Review Notes">COMMENT</TH>
                 <TH className="ttm-cw-scoring ttm-col-tight w-[1%] min-w-[120px] ttm-col-border-right text-left align-top" title="Tính toán (alertLevel) — không lưu trực tiếp trong CSDL">SCORING</TH>
                 <TH className="ttm-cw-pass ttm-col-tight w-[1%] min-w-[38px] text-center align-top ttm-col-pass" title="Đánh giá kết quả TTM-CNTT (QLDA): Đạt (xanh) / Fail (orange); bên dưới là TTM-E2E: Đạt (xanh dương nhạt) / Fail (nâu nhạt)">PASS</TH>
                 <TH className="ttm-cw-strip w-[1%] min-w-[132px] text-left align-top" title="Baseline (dòng trên) = Start Date + TTM-CNTT (QLDA); Thực tế (dòng dưới) = Start Date → R4G Date (hoặc hôm nay nếu chưa có)">TTM-CNTT (QLDA)</TH>
@@ -1802,12 +1740,18 @@ function EpicAlerts15Screen() {
                           </span>
                         </Tooltip>
                       )}
-                      <AlertHistoryButton row={row} onOpen={setAlertHistoryRow} />
+                      <AlertHistoryButton
+                        hasAlertHistory={row.hasAlertHistory}
+                        onOpen={(toAlertTab) => {
+                          setMarkEpicInitialTab(toAlertTab ? 'ALERT' : 'COMMENT');
+                          setMarkEpicKey(row.epicKey);
+                        }}
+                      />
                       <JiraLinkButton epicKey={row.epicKey} viewIssueBaseUrl={viewIssueBaseUrl} />
                       <button
                         type="button"
                         className={`ttm-epic-key ${isTtmExcluded ? 'is-ttm-excluded !font-normal' : ''}`}
-                        onClick={() => { trackDataUsage(); setMarkEpicKey(row.epicKey); }}
+                        onClick={() => { trackDataUsage(); setMarkEpicInitialTab('COMMENT'); setMarkEpicKey(row.epicKey); }}
                         title={`Thông tin Epic — Lớp dữ liệu: ${formatDate(row.dataLayerDate)}${isTtmExcluded ? ' (Không tính TTM)' : ''}`}
                       >
                         {isTtmExcluded ? `(${row.epicKey})` : row.epicKey}
@@ -1833,7 +1777,7 @@ function EpicAlerts15Screen() {
                       )}
                     </TD>
                     <TD className="ttm-col-tight w-[1%] text-center align-top whitespace-nowrap px-1">
-                      <EpicMarkCell onOpen={setMarkEpicKey} row={row} />
+                      <EpicMarkCell onOpen={(epicKey) => { setMarkEpicInitialTab('COMMENT'); setMarkEpicKey(epicKey); }} row={row} />
                     </TD>
                     <TD className="ttm-col-tight w-[1%] whitespace-normal px-2 text-left align-top ttm-col-border-right">
                       <EpicCommentCell row={row} />
@@ -1897,12 +1841,15 @@ function EpicAlerts15Screen() {
         Hiển thị {pageRows.length ? (currentPage - 1) * PAGE_SIZE + 1 : 0}–{(currentPage - 1) * PAGE_SIZE + pageRows.length} / {data?.mode === 'paged' ? (data.totalCount ?? 0) : filteredRows.length} Epic{data ? ` — vai trò: ${ACCESS_ROLE_LABEL[data.accessRole]}` : ''}.
       </p>
 
-      {alertHistoryRow && (
-        <AlertHistoryPanel key={alertHistoryRow.epicKey} row={alertHistoryRow} onClose={() => setAlertHistoryRow(null)} />
-      )}
-
       {markEpicKey && (
-        <EpicMarkModal key={markEpicKey} epicKey={markEpicKey} onChanged={() => { void fetchData(); }} onClose={() => setMarkEpicKey(null)} viewAsUserId={viewAsUserId || undefined} />
+        <EpicMarkModal
+          key={`${markEpicKey}-${markEpicInitialTab}`}
+          epicKey={markEpicKey}
+          initialTab={markEpicInitialTab}
+          onChanged={() => { void fetchData(); }}
+          onClose={() => setMarkEpicKey(null)}
+          viewAsUserId={viewAsUserId || undefined}
+        />
       )}
     </div>
   );

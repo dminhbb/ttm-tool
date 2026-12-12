@@ -311,7 +311,7 @@ export default function DataNormalizationPage() {
             <Broom className="size-5" weight="bold" />
           </div>
           <div>
-            <h1 className="text-sm font-extrabold uppercase tracking-tight text-fb-text-primary">Chuẩn hoá dữ liệu</h1>
+            <h1 className="text-sm font-extrabold uppercase tracking-tight text-fb-text-primary">TTM/ Sửa thông tin khai báo</h1>
             <p className="text-[11px] text-fb-text-secondary">Epic thiếu lý do Fail TTM, Epic cần chuẩn hoá theo từng rule Sai lệch dữ liệu và Epic có khuyến nghị Thiếu Change ID • một Epic có thể nằm ở nhiều bảng</p>
           </div>
         </div>

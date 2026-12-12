@@ -20,7 +20,7 @@ describe('Tarot login streak (TR-01..TR-04)', () => {
     assert.equal(r.state.ticket?.deckOrder.length, 22);
   });
 
-  it('needs only a login, not 10 minutes', () => {
+  it('needs only a login, not validMinutes', () => {
     let s = newPlayer();
     for (let i = 0; i < 3; i += 1) s = loginOnly(s, day(i)).state;
     assert.ok(s.ticket);

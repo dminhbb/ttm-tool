@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { Lock } from '@phosphor-icons/react';
 import { DEFAULT_CONFIG } from '@/modules/game/domain/config';
-import { levelFor } from '@/modules/game/domain/engine';
 import { cn } from '@/lib/utils';
 import { useGame } from './GameProvider';
 import { EggArt, PetArt } from './PetArt';
@@ -20,7 +19,7 @@ export function PetHeaderWidget({ className }: { className?: string }) {
   if (!game || game.enabled !== true || !s) return null;
   const done = s.validToday;
   const progress = s.isWorkday ? Math.min(1, s.minutesToday / C.validMinutes) : 0;
-  const pets = s.pets.filter((p) => p.status === 'healthy' || p.status === 'hungry').sort((a, b) => b.seq - a.seq);
+  const pets = s.pets.filter((p) => p.status === 'healthy' || p.status === 'hungry' || p.status === 'frozen').sort((a, b) => b.seq - a.seq);
   const pet = pets.find((p) => p.id === s.equippedPetId) ?? pets[0];
   const hungry = s.pets.some((p) => p.status === 'hungry');
   const away = s.pets.some((p) => p.status === 'away');
@@ -53,7 +52,7 @@ export function PetHeaderWidget({ className }: { className?: string }) {
           </svg>
           <span className="absolute inset-[7px] flex items-center justify-center overflow-hidden rounded-full bg-white">
             {egg ? <EggArt cracks={egg.status === 'spoiled' ? 0 : egg.validDays} spoiled={egg.status === 'spoiled'} className={cn('size-7', egg.status === 'incubating' && s.isWorkday && 'gp-wobble')} label="" />
-              : pet ? <PetArt species={pet.species} variant={pet.variant} level={levelFor(pet.meals, C)} mood={pet.status === 'hungry' ? 'hungry' : 'happy'} crop className="size-full" label="" />
+              : pet ? <PetArt species={pet.species} variant={pet.variant} level={pet.level} mood={pet.status === 'hungry' ? 'hungry' : 'happy'} crop className="size-full" label="" />
                 : <EggArt cracks={0} className="size-7 opacity-40 grayscale" label="" />}
           </span>
           {(hungry || away) && <span className="absolute -top-1 -left-1 text-sm" aria-hidden="true">{away ? '📝' : '😢'}</span>}

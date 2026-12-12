@@ -1,9 +1,9 @@
 -- =============================================================================================
 -- TTM Monitor — tạo CSDL mới (chỉ cấu trúc, KHÔNG có dữ liệu nghiệp vụ)
--- Sinh tự động bởi scripts/db-schema-export.js từ local (PostgreSQL 15.3) lúc 2026-12-03T10:54:42.148Z.
+-- Sinh tự động bởi scripts/db-schema-export.js từ local (PostgreSQL 15.3) lúc 2026-12-11T08:15:57.746Z.
 -- KHÔNG sửa tay: đổi schema bằng một file mới trong db/migrations/ rồi chạy lại script.
 --
--- Gồm: 86 bảng, 70 index phụ, 4 hàm, 4 trigger.
+-- Gồm: 89 bảng, 76 index phụ, 4 hàm, 4 trigger.
 -- Yêu cầu: PostgreSQL 14 trở lên, một database RỖNG (không dùng cho DB đã có bảng — sẽ báo lỗi và không
 -- tạo gì vì cả file chạy trong một transaction). Không cần extension nào.
 --
@@ -377,6 +377,26 @@ CREATE TABLE game_feed_prefs (
     prefs jsonb NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT game_feed_prefs_pkey PRIMARY KEY (user_id)
+);
+
+CREATE TABLE game_pet_pairs (
+    id BIGSERIAL,
+    status character varying(10) NOT NULL,
+    requester_user_id integer NOT NULL,
+    requester_pet_id character varying(80) NOT NULL,
+    target_user_id integer NOT NULL,
+    target_pet_id character varying(80) NOT NULL,
+    requested_on date NOT NULL,
+    started_on date,
+    next_birth_on date,
+    births_count integer DEFAULT 0 NOT NULL,
+    ended_on date,
+    ended_by character varying(20),
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT game_pet_pairs_pkey PRIMARY KEY (id),
+    CONSTRAINT game_pet_pairs_status_check CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'active'::character varying, 'ended'::character varying])::text[]))),
+    CONSTRAINT game_pet_pairs_two_owners CHECK ((requester_user_id <> target_user_id))
 );
 
 CREATE TABLE game_player_states (
@@ -866,6 +886,29 @@ CREATE TABLE scoring_rule_settings (
     CONSTRAINT scoring_rule_settings_pkey PRIMARY KEY (badge_id)
 );
 
+CREATE TABLE shout_box_mention_flags (
+    user_id integer NOT NULL,
+    message_id bigint NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT shout_box_mention_flags_pkey PRIMARY KEY (user_id, message_id)
+);
+
+CREATE TABLE shout_box_messages (
+    id BIGSERIAL,
+    user_id integer NOT NULL,
+    user_name text NOT NULL,
+    content character varying(100) NOT NULL,
+    is_deleted boolean DEFAULT false NOT NULL,
+    deleted_at timestamp with time zone,
+    deleted_by integer,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    username text DEFAULT ''::text NOT NULL,
+    mentions text[] DEFAULT '{}'::text[] NOT NULL,
+    recalled_at timestamp with time zone,
+    CONSTRAINT shout_box_messages_pkey PRIMARY KEY (id),
+    CONSTRAINT shout_box_messages_content_check CHECK (((char_length((content)::text) >= 1) AND (char_length((content)::text) <= 100)))
+);
+
 CREATE TABLE sso_auth_codes (
     id SERIAL,
     code character varying(255) NOT NULL,
@@ -1144,6 +1187,9 @@ CREATE INDEX idx_epic_marks_hidden ON epic_marks USING btree (epic_key) WHERE is
 CREATE INDEX idx_epic_status_alert_rules_active ON epic_status_alert_rules USING btree (is_active) WHERE is_active;
 CREATE INDEX idx_game_feed_actor ON game_feed USING btree (actor_user_id);
 CREATE INDEX idx_game_feed_event_date ON game_feed USING btree (event_date DESC, id DESC);
+CREATE INDEX idx_game_pet_pairs_open ON game_pet_pairs USING btree (status) WHERE ((status)::text <> 'ended'::text);
+CREATE INDEX idx_game_pet_pairs_requester ON game_pet_pairs USING btree (requester_user_id);
+CREATE INDEX idx_game_pet_pairs_target ON game_pet_pairs USING btree (target_user_id);
 CREATE INDEX idx_game_rng_log_user ON game_rng_log USING btree (user_id, created_at DESC);
 CREATE INDEX idx_holidays_range ON holidays USING btree (start_date, end_date) WHERE is_active;
 CREATE UNIQUE INDEX uq_info_banners_single_default ON info_banners USING btree (banner_type) WHERE ((banner_type)::text = 'DEFAULT'::text);
@@ -1181,6 +1227,9 @@ CREATE INDEX idx_projects_project_type ON projects USING btree (project_type_id)
 CREATE INDEX idx_projects_source_key ON projects USING btree (source_project_key);
 CREATE UNIQUE INDEX scoring_rule_groups_name_uq ON scoring_rule_groups USING btree (lower(btrim(name)));
 CREATE UNIQUE INDEX scoring_rule_groups_single_default ON scoring_rule_groups USING btree (is_default) WHERE is_default;
+CREATE INDEX idx_shout_box_mention_flags_user_created ON shout_box_mention_flags USING btree (user_id, created_at);
+CREATE INDEX idx_shout_box_messages_created_at ON shout_box_messages USING btree (created_at);
+CREATE INDEX idx_shout_box_messages_user_created ON shout_box_messages USING btree (user_id, created_at);
 CREATE INDEX idx_sso_auth_codes_code ON sso_auth_codes USING btree (code);
 CREATE INDEX idx_sso_auth_codes_expires ON sso_auth_codes USING btree (expires_at);
 CREATE INDEX idx_ttm_dashboard_metric_history_date ON ttm_dashboard_metric_history USING btree (layer_date);
@@ -1214,6 +1263,8 @@ ALTER TABLE float_message_priorities ADD CONSTRAINT float_message_priorities_upd
 ALTER TABLE float_message_settings ADD CONSTRAINT float_message_settings_updated_by_user_id_fkey FOREIGN KEY (updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL DEFERRABLE;
 ALTER TABLE game_feed ADD CONSTRAINT game_feed_actor_user_id_fkey FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE CASCADE DEFERRABLE;
 ALTER TABLE game_feed_prefs ADD CONSTRAINT game_feed_prefs_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE DEFERRABLE;
+ALTER TABLE game_pet_pairs ADD CONSTRAINT game_pet_pairs_requester_user_id_fkey FOREIGN KEY (requester_user_id) REFERENCES users(id) ON DELETE CASCADE DEFERRABLE;
+ALTER TABLE game_pet_pairs ADD CONSTRAINT game_pet_pairs_target_user_id_fkey FOREIGN KEY (target_user_id) REFERENCES users(id) ON DELETE CASCADE DEFERRABLE;
 ALTER TABLE game_player_states ADD CONSTRAINT game_player_states_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE DEFERRABLE;
 ALTER TABLE game_rng_log ADD CONSTRAINT game_rng_log_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE DEFERRABLE;
 ALTER TABLE import_admission_settings ADD CONSTRAINT import_admission_settings_updated_by_user_id_fkey FOREIGN KEY (updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL DEFERRABLE;
@@ -1249,6 +1300,10 @@ ALTER TABLE scoring_rule_group_history ADD CONSTRAINT scoring_rule_group_history
 ALTER TABLE scoring_rule_group_rules ADD CONSTRAINT scoring_rule_group_rules_group_id_fkey FOREIGN KEY (group_id) REFERENCES scoring_rule_groups(id) ON DELETE CASCADE DEFERRABLE;
 ALTER TABLE scoring_rule_groups ADD CONSTRAINT scoring_rule_groups_updated_by_user_id_fkey FOREIGN KEY (updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL DEFERRABLE;
 ALTER TABLE scoring_rule_settings ADD CONSTRAINT scoring_rule_settings_updated_by_user_id_fkey FOREIGN KEY (updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL DEFERRABLE;
+ALTER TABLE shout_box_mention_flags ADD CONSTRAINT shout_box_mention_flags_message_id_fkey FOREIGN KEY (message_id) REFERENCES shout_box_messages(id) ON DELETE CASCADE DEFERRABLE;
+ALTER TABLE shout_box_mention_flags ADD CONSTRAINT shout_box_mention_flags_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE DEFERRABLE;
+ALTER TABLE shout_box_messages ADD CONSTRAINT shout_box_messages_deleted_by_fkey FOREIGN KEY (deleted_by) REFERENCES users(id) DEFERRABLE;
+ALTER TABLE shout_box_messages ADD CONSTRAINT shout_box_messages_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE DEFERRABLE;
 ALTER TABLE sso_auth_codes ADD CONSTRAINT sso_auth_codes_api_key_id_fkey FOREIGN KEY (api_key_id) REFERENCES api_keys(id) ON DELETE CASCADE DEFERRABLE;
 ALTER TABLE sso_auth_codes ADD CONSTRAINT sso_auth_codes_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE DEFERRABLE;
 ALTER TABLE system_suspension_settings ADD CONSTRAINT system_suspension_settings_updated_by_user_id_fkey FOREIGN KEY (updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL DEFERRABLE;
@@ -1460,7 +1515,7 @@ END
 $$;
 
 -- ---------------------------------------------------------------------------------------------
--- 6. Sổ theo dõi migration — 149 migration đã gộp vào cấu trúc trên
+-- 6. Sổ theo dõi migration — 174 migration đã gộp vào cấu trúc trên
 -- ---------------------------------------------------------------------------------------------
 INSERT INTO schema_migrations (filename) VALUES
     ('20260809_create_project_components.sql'),
@@ -1606,12 +1661,37 @@ INSERT INTO schema_migrations (filename) VALUES
     ('20261202_seed_epic_complexity_valid_combos.sql'),
     ('20261203_backfill_legacy_request_type_complexity.sql'),
     ('20261203_create_change_log.sql'),
+    ('20261203_seed_change_log_history.sql'),
     ('20261203_seed_change_log.sql'),
+    ('20261204_add_change_log_notes.sql'),
     ('20261204_backfill_sanpham_moi_complexity.sql'),
+    ('20261204b_add_change_log_notes_left_nav_and_search.sql'),
+    ('20261204c_add_change_log_notes_buttons_and_denied_panels.sql'),
     ('20261205_align_epic_complexity_with_code.sql'),
     ('20261206_backfill_epic_complexity_unicode_case.sql'),
     ('20261207_game_pet.sql'),
-    ('20261208_add_game_pet_permission.sql');
+    ('20261208_add_change_log_notes_news_letter_admin.sql'),
+    ('20261208_add_game_pet_permission.sql'),
+    ('20261208_news_letter_admin_write_permission.sql'),
+    ('20261209b_add_change_log_notes_supabase_access.sql'),
+    ('20261209c_add_change_log_notes_install_privileges.sql'),
+    ('20261209_close_supabase_data_api_access.sql'),
+    ('20261209d_add_change_log_notes_duplicate_key.sql'),
+    ('20261209e_add_change_log_notes_left_nav.sql'),
+    ('20261209f_add_change_log_notes_nav_icons.sql'),
+    ('20261209g_add_change_log_notes_retyped_import.sql'),
+    ('20261210b_add_change_log_notes_noel.sql'),
+    ('20261210c_add_change_log_notes_noel_popup.sql'),
+    ('20261210d_add_change_log_notes_noel_rules.sql'),
+    ('20261210e_add_change_log_notes.sql'),
+    ('20261210f_add_change_log_notes_owner_gifts.sql'),
+    ('20261210g_add_change_log_notes_valid_minutes.sql'),
+    ('20261210_game_pet_pairs.sql'),
+    ('20261210h_add_change_log_notes_dashboard_copy.sql'),
+    ('20261210i_add_change_log_notes_ui_req.sql'),
+    ('20261211_add_change_log_notes_shout_box.sql'),
+    ('20261211_shout_box_messages.sql'),
+    ('20261211_shout_box_upgrade.sql');
 
 -- ---------------------------------------------------------------------------------------------
 -- 7. DỮ LIỆU KHỞI TẠO (tuỳ chọn) — chỉ nạp khi công tắc ttm_install.seed_data = 'on' (đầu file)
@@ -1688,7 +1768,7 @@ SELECT * FROM (VALUES
     ('help_data_logic'::character varying(60), 'SUPERADMIN'::character varying(20), 'true'::boolean, 'false'::boolean, 'false'::boolean, 'false'::boolean),
     ('help_data_logic'::character varying(60), 'SUPERVISOR'::character varying(20), 'true'::boolean, 'false'::boolean, 'false'::boolean, 'false'::boolean),
     ('help_data_logic'::character varying(60), 'USER'::character varying(20), 'false'::boolean, 'false'::boolean, 'false'::boolean, 'false'::boolean),
-    ('news_letter'::character varying(60), 'ADMIN'::character varying(20), 'true'::boolean, 'false'::boolean, 'false'::boolean, 'false'::boolean),
+    ('news_letter'::character varying(60), 'ADMIN'::character varying(20), 'true'::boolean, 'true'::boolean, 'true'::boolean, 'true'::boolean),
     ('news_letter'::character varying(60), 'SUPERADMIN'::character varying(20), 'true'::boolean, 'false'::boolean, 'false'::boolean, 'false'::boolean),
     ('news_letter'::character varying(60), 'SUPERVISOR'::character varying(20), 'true'::boolean, 'false'::boolean, 'false'::boolean, 'false'::boolean),
     ('news_letter'::character varying(60), 'USER'::character varying(20), 'true'::boolean, 'false'::boolean, 'false'::boolean, 'false'::boolean),
@@ -1944,7 +2024,7 @@ WHERE current_setting('ttm_install.seed_data', true) = 'on';
 -- derived_cache_refresh_lock (1 dòng)
 INSERT INTO derived_cache_refresh_lock (id, request_seq, lease_owner, lease_until, last_source, updated_at, stale_since, stale_reasons)
 SELECT * FROM (VALUES
-    ('1'::smallint, '0'::bigint, NULL::character varying(64), NULL::timestamp with time zone, NULL::character varying(100), '2026-12-03 12:56:48.278631+07'::timestamp with time zone, NULL::timestamp with time zone, '{}'::text[])
+    ('1'::smallint, '0'::bigint, NULL::character varying(64), NULL::timestamp with time zone, NULL::character varying(100), '2026-12-11 15:08:48.249751+07'::timestamp with time zone, NULL::timestamp with time zone, '{}'::text[])
 ) AS seed (id, request_seq, lease_owner, lease_until, last_source, updated_at, stale_since, stale_reasons)
 WHERE current_setting('ttm_install.seed_data', true) = 'on';
 

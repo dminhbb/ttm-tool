@@ -4,7 +4,8 @@
  * constants (no user input), so it is safe to inject as markup. Ids are deterministic (no counter), so a pet
  * renders identically on server and client.
  */
-import type { Species } from '@/modules/game/contract';
+import type { NoelItem, Species } from '@/modules/game/contract';
+import { noelGearSvg } from './noel-art-svg';
 
 const SCALE = [0.58, 0.72, 0.84, 0.94, 1];
 
@@ -597,14 +598,17 @@ export interface PetSvgOptions {
   level: number;
   /** Square crop of the head for round avatars. */
   crop?: boolean;
+  /** Christmas accessories to draw on the pet (REQ-20261209-01). Not drawn on cropped avatars. */
+  noelItems?: readonly NoelItem[];
 }
 
-export function petSvg({ species, variant, level, crop = false }: PetSvgOptions): string {
+export function petSvg({ species, variant, level, crop = false, noelItems }: PetSvgOptions): string {
   const sp = art()[species];
   const look = sp.looks[variant] ?? Object.values(sp.looks)[0];
   const lv = Math.max(1, Math.min(5, Math.round(level)));
   const id = `pet-${species}-${variant}-${lv}-${crop ? 'c' : 'f'}`;
   const r = sp.draw(lv, look, id);
+  const gear = !crop && noelItems && noelItems.length > 0 ? noelGearSvg(noelItems, sp.acc.neckY, sp.acc.haloY) : null;
   const sc = SCALE[lv - 1];
   const defs = `<defs><radialGradient id="${id}a"><stop offset="0" stop-color="#ffe27a" stop-opacity=".95"/><stop offset=".6" stop-color="#ffe27a" stop-opacity=".35"/><stop offset="1" stop-color="#ffe27a" stop-opacity="0"/></radialGradient>${r.defs}</defs>`;
   const aura = lv === 5 ? `<circle class="aura" cx="100" cy="108" r="94" fill="url(#${id}a)"/>` : '';
@@ -612,7 +616,7 @@ export function petSvg({ species, variant, level, crop = false }: PetSvgOptions)
   const shadow = `<ellipse cx="100" cy="188" rx="${54 * sc}" ry="7" fill="#000" opacity=".12"/>`;
   const vb = crop ? '28 22 144 144' : '0 0 200 200';
   return `<svg viewBox="${vb}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">${defs}${aura}${shadow}`
-    + `<g transform="translate(100 186) scale(${sc}) translate(-100 -186)">${r.inner}${accessories(lv, sp.acc, look)}</g>${sparks}</svg>`;
+    + `<g transform="translate(100 186) scale(${sc}) translate(-100 -186)">${gear?.back ?? ''}${r.inner}${accessories(lv, sp.acc, look)}${gear?.front ?? ''}</g>${sparks}</svg>`;
 }
 
 const CRACKS = ['M70 92 L80 100 L74 110 L86 116', 'M126 84 L118 96 L128 104 L120 114', 'M60 134 L72 138 L68 148', 'M136 136 L126 142 L134 152', 'M92 60 L100 70 L94 80 L104 88'];

@@ -3,10 +3,13 @@ import { describe, it } from 'node:test';
 import { generateCompliantPassword, PASSWORD_MAX_LENGTH, validatePassword } from '../password-rules';
 import { THEME_CHOICES, themeAttributesOf, THEME_BRAND_INIT_SCRIPT } from '../theme-brand';
 
-describe('Rule mật khẩu (2026-11-27): chỉ cần tối thiểu 5 ký tự', () => {
-  it('5 ký tự bất kỳ là hợp lệ, 4 ký tự hoặc trống thì không', () => {
-    for (const value of ['abcde', '12345', 'Ab!12']) assert.equal(validatePassword(value).isValid, true, value);
-    for (const value of ['', 'abcd']) assert.equal(validatePassword(value).isValid, false, value);
+describe('Quy tắc mật khẩu: tối thiểu 6 ký tự, gồm chữ hoa, chữ thường và số', () => {
+  it('chấp nhận đủ ba nhóm ký tự mà không cần ký tự đặc biệt, từ 6 ký tự trở lên', () => {
+    for (const value of ['Abc123', 'Abc12!', 'Abcd1234']) assert.equal(validatePassword(value).isValid, true, value);
+  });
+
+  it('từ chối mật khẩu ngắn hơn 6 ký tự hoặc thiếu chữ hoa, chữ thường hay số', () => {
+    for (const value of ['', 'Aa123', 'abc123', 'ABC123', 'Abcdef']) assert.equal(validatePassword(value).isValid, false, value);
     assert.equal(validatePassword('a'.repeat(PASSWORD_MAX_LENGTH + 1)).isValid, false);
   });
 

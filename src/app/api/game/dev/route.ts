@@ -8,7 +8,9 @@ const Body = z.discriminatedUnion('op', [
   z.object({ op: z.literal('endDay') }).strict(),
   z.object({ op: z.literal('skipTomorrow') }).strict(),
   z.object({ op: z.literal('almostHatch') }).strict(),
+  z.object({ op: z.literal('almostLevel3') }).strict(),
   z.object({ op: z.literal('tarotTicket') }).strict(),
+  z.object({ op: z.literal('noelTicket') }).strict(),
   z.object({ op: z.literal('reset') }).strict(),
 ]);
 

@@ -15,29 +15,30 @@ const privates: GameEvent[] = [
 
 describe('feed visibility (NT-01..NT-07)', () => {
   it('AC-05: a hatch creates exactly one public entry with the troll line', () => {
-    const { feed } = appendEvents([], 1, 'b', [hatch, { type: 'egg_progress', date: MON, validDays: 5 }], 3);
+    const { feed } = appendEvents([], 1, 'b', [hatch, { type: 'egg_progress', date: MON, validDays: 3 }]);
     assert.equal(feed.length, 1);
     assert.equal(feed[0].visibility, 'public');
     assert.match(feed[0].payload.troll ?? '', /họp khẩn/);
   });
 
   it('spoiled eggs, hunger, running away and death are never shown to others', () => {
-    const { feed } = appendEvents([], 1, 'b', privates, 3);
+    const { feed } = appendEvents([], 1, 'b', privates);
     assert.equal(feed.length, 4);
     assert.ok(feed.every((f) => f.visibility === 'private'));
     assert.equal(visibleFeed(feed, 'a', DEFAULT_FEED_PREFS).length, 0);
     assert.equal(visibleFeed(feed, 'b', DEFAULT_FEED_PREFS).length, 4);
   });
 
-  it('only the max-level level-up is public', () => {
-    const l2: GameEvent = { type: 'level_up', date: MON, pet: snake, level: 2 };
-    const l3: GameEvent = { type: 'level_up', date: MON, pet: snake, level: 3 };
-    const { feed } = appendEvents([], 1, 'b', [l2, l3], 3);
-    assert.deepEqual(feed.map((f) => f.type), ['legend']);
+  it('NT-05 (REQ-20261203-10): every level-up (Lv2 to Lv5) is public, under the stored type id "legend"', () => {
+    const ups: GameEvent[] = [2, 3, 4, 5].map((level) => ({ type: 'level_up', date: MON, pet: { ...snake, level }, level }));
+    const { feed } = appendEvents([], 1, 'b', ups);
+    assert.deepEqual(feed.map((f) => f.type), ['legend', 'legend', 'legend', 'legend']);
+    assert.ok(feed.every((f) => f.visibility === 'public'));
+    assert.equal(visibleFeed(feed, 'a', DEFAULT_FEED_PREFS).length, 4);
   });
 
   it('AC-23: hiding a person or muting a type removes their public posts for the viewer only', () => {
-    const { feed } = appendEvents([], 1, 'b', [hatch], 3);
+    const { feed } = appendEvents([], 1, 'b', [hatch]);
     assert.equal(visibleFeed(feed, 'a', { ...DEFAULT_FEED_PREFS, hiddenUserIds: ['b'] }).length, 0);
     assert.equal(visibleFeed(feed, 'a', { ...DEFAULT_FEED_PREFS, mutedTypes: ['hatch'] }).length, 0);
     assert.equal(visibleFeed(feed, 'b', { ...DEFAULT_FEED_PREFS, mutedTypes: ['hatch'] }).length, 1, 'own posts stay visible');
@@ -45,7 +46,7 @@ describe('feed visibility (NT-01..NT-07)', () => {
   });
 
   it('counts unread entries and prunes old ones', () => {
-    const { feed } = appendEvents([], 1, 'b', [hatch, hatch], 3);
+    const { feed } = appendEvents([], 1, 'b', [hatch, hatch]);
     assert.equal(unreadCount(feed, 'a', DEFAULT_FEED_PREFS), 2);
     assert.equal(unreadCount(feed, 'a', { ...DEFAULT_FEED_PREFS, lastSeenSeq: 1 }), 1);
     assert.equal(unreadCount(feed, 'b', DEFAULT_FEED_PREFS), 0, 'own public posts are not "new"');

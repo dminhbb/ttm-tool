@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { getGameState, recordHeartbeat, type GameDeps } from '../application/game-service';
+import { DEFAULT_CONFIG } from '../domain/config';
 import { vnDateOf } from '../domain/dates';
 import { MemoryGameStore } from '../infrastructure/memory-game-store';
 import { CAL } from './helpers';
@@ -48,11 +49,12 @@ describe('server time only (anti-cheat)', () => {
     assert.equal(s.minutesToday, 1, 'first beat 30 s + 30 s for the gap = 1 minute, not 6 hours');
   });
 
-  it('10 valid minutes need 10 minutes of real server time', async () => {
+  it('the valid minutes need the same real server time', async () => {
     const h = harness(Date.UTC(2026, 11, 7, 2, 0, 0));
+    const beats = DEFAULT_CONFIG.validMinutes * 2; // 30-second beats
     let s = await recordHeartbeat(h.deps, '1', beat);
-    for (let i = 0; i < 18; i += 1) { h.advance(30_000); s = await recordHeartbeat(h.deps, '1', beat); }
-    assert.equal(s.validToday, false, '9.5 minutes is not enough');
+    for (let i = 0; i < beats - 2; i += 1) { h.advance(30_000); s = await recordHeartbeat(h.deps, '1', beat); }
+    assert.equal(s.validToday, false, '30 seconds short is not enough');
     h.advance(30_000);
     s = await recordHeartbeat(h.deps, '1', beat);
     assert.equal(s.validToday, true);

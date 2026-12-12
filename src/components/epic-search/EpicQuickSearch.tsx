@@ -155,9 +155,9 @@ export function EpicQuickSearch() {
           onClick={() => setOpen(true)}
           aria-label="Mở tìm nhanh Epic (phím F)"
           title="Tìm nhanh Epic (F)"
-          className="group fixed right-5 bottom-5 z-[60] grid size-12 cursor-pointer place-items-center rounded-full border border-fb-border bg-fb-surface text-fb-text-primary shadow-[0_8px_24px_-6px_rgba(15,23,42,0.4)] outline-none transition-colors hover:bg-fb-blue-soft hover:text-fb-blue focus-visible:ring-2 focus-visible:ring-fb-blue"
+          className="group fixed right-5 bottom-5 z-[60] grid size-10 cursor-pointer place-items-center rounded-full border border-fb-border bg-fb-surface text-fb-text-primary shadow-[0_8px_24px_-6px_rgba(15,23,42,0.4)] outline-none transition-colors hover:bg-fb-blue-soft hover:text-fb-blue focus-visible:ring-2 focus-visible:ring-fb-blue"
         >
-          <MagnifyingGlass className="size-6" weight="bold" aria-hidden="true" />
+          <MagnifyingGlass className="size-5" weight="bold" aria-hidden="true" />
         </button>
       )}
       {open && typeof document !== 'undefined' && createPortal(

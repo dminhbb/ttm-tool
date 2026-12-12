@@ -121,7 +121,10 @@ export function SystemStatusFooter() {
         <div className="flex items-center justify-center gap-1.5 text-[11px] text-fb-text-placeholder">
           <span>Ứng dụng PMB. | Version {status.version}</span>
           {canSeeReleaseNotes && (
-            <Link href="/change-log" className="text-fb-text-placeholder underline underline-offset-2 transition-colors hover:text-fb-blue">Release Notes</Link>
+            <>
+              <span aria-hidden="true">|</span>
+              <Link href="/change-log" className="text-fb-text-placeholder underline underline-offset-2 transition-colors hover:text-fb-blue">Release Notes</Link>
+            </>
           )}
         </div>
         <p className="text-[11px] text-fb-text-placeholder opacity-80 text-center">
@@ -137,8 +140,11 @@ export function SystemStatusFooter() {
       <div className="flex flex-wrap items-center justify-center gap-y-0.5 text-center text-[11px] text-fb-text-placeholder">
         <span>Ứng dụng PMB. | Version {status.version} |</span>{' '}
         {canSeeReleaseNotes && (
-          <Link href="/change-log" className="text-fb-text-placeholder underline underline-offset-2 transition-colors hover:text-fb-blue">Release Notes</Link>
-        )}{' '}
+          <>
+            <Link href="/change-log" className="text-fb-text-placeholder underline underline-offset-2 transition-colors hover:text-fb-blue">Release Notes</Link>
+            {' | '}
+          </>
+        )}
         <span>Total visit: {totalVisitsText}.</span>{' '}
         <span>Weekly: {weeklyVisitsText}.</span>{' '}
         {hasScreenVisits && (

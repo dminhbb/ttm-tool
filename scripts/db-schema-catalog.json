@@ -142,7 +142,9 @@
         "ad_popup_impressions",
         "info_banners",
         "float_message_settings",
-        "float_message_priorities"
+        "float_message_priorities",
+        "shout_box_messages",
+        "shout_box_mention_flags"
       ]
     },
     {
@@ -204,7 +206,8 @@
         "game_player_states",
         "game_feed",
         "game_feed_prefs",
-        "game_rng_log"
+        "game_rng_log",
+        "game_pet_pairs"
       ]
     }
   ],
@@ -217,6 +220,9 @@
     },
     "game_feed_prefs": {
       "description": "Cài đặt bảng tin của từng người: loại tin đã tắt, người đã ẩn, tin đã xem."
+    },
+    "game_pet_pairs": {
+      "description": "Ghép đôi pet mùa Noel giữa hai người chơi: lời mời chờ đồng ý, cặp đang ghép (cùng đi dạo, 30 ngày sinh một pet con) và cặp đã kết thúc. Chỉ module <code>src/modules/game</code> đọc/ghi."
     },
     "game_rng_log": {
       "description": "Nhật ký mỗi lần quay nở trứng kèm bảng tỉ lệ đã dùng (kiểm tra lại kết quả ngẫu nhiên, BRD 17 BR-08). Chỉ admin."
@@ -645,6 +651,14 @@
         "new_value": "<code>TEXT</code></td><td>Giá trị mới; NULL = trường bị xoá",
         "epic_created_date": "<code>DATE</code></td><td>Created date của Epic (jira_created_at của phiên bản mới nhất) — bộ lọc \"Created date từ\" của section"
       }
+    },
+    "shout_box_messages": {
+      "description": "<strong>Mới 11/12/2026 (REQ-20261211-01; nâng cấp REQ-20261211-02).</strong> \"QLDALÔ\" (trước là \"Shout box\") — kênh chat chung của mọi user đăng nhập: mỗi dòng là một tin nhắn (content tối đa 100 ký tự, CHECK 1..100). <code>user_name</code> là snapshot họ tên lúc gửi; <code>username</code> là snapshot username (local-part email, lowercase) dùng hiển thị \"{username}:{content}\". <code>mentions</code> (TEXT[]) là danh sách username được @tag trong tin — sinh mention_flag cho user được tag. <code>recalled_at</code> đánh dấu tin đã bị chủ sở hữu thu hồi trong 24h (content → '~~Đã thu hồi~~'). <code>is_deleted</code>/<code>deleted_at</code>/<code>deleted_by</code> là xoá mềm của SUPERADMIN/ADMIN (moderation). Retention 30 ngày do <code>runDailyHousekeeping</code> dọn. Chống spam (10s cooldown, 3 tin/phút) do service/API chặn server-side, dùng index (user_id, created_at).",
+      "columns": {}
+    },
+    "shout_box_mention_flags": {
+      "description": "<strong>Mới 11/12/2026 (REQ-20261211-02).</strong> Cờ mention chưa đọc của QLDALÔ: một row = \"tin <code>message_id</code> là lần @tag gần nhất mà user <code>user_id</code> chưa xem\". Khi user được tag mở popup QLDALÔ → tự mở + scroll tới tin đó rồi xoá row (clear flag). PK (user_id, message_id) nên mỗi user chỉ 1 flag cho tin tag cuối; FK ON DELETE CASCADE dọn theo khi xoá tin.",
+      "columns": {}
     }
   },
   "seed": {
@@ -673,7 +687,10 @@
       "derived_cache_refresh_lock"
     ],
     "resetColumns": {
-      "jira_settings": {"api_base_url": "", "view_issue_base_url": ""},
+      "jira_settings": {
+        "api_base_url": "",
+        "view_issue_base_url": ""
+      },
       "derived_cache_refresh_lock": {
         "request_seq": "0",
         "lease_owner": null,

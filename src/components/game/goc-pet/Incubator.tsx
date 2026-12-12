@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { DEFAULT_CONFIG as C } from '@/modules/game/domain/config';
+import { eggBlockReason } from '@/modules/game/domain/engine';
 import type { GameStateResponse } from '@/modules/game/contract';
 import { useGame } from '../GameProvider';
 import { EggArt } from '../PetArt';
@@ -12,7 +13,9 @@ export function Incubator({ s }: { s: GameStateResponse }) {
   const game = useGame();
   const [err, setErr] = React.useState<string | null>(null);
   const egg = s.egg;
-  const full = s.pets.length >= C.maxPets;
+  // EG-06 (REQ-20261203-10): collection < 5 and no pet being raised (frozen or Lv5 only).
+  const blocked = eggBlockReason({ pets: s.pets, egg: null }, C);
+  const full = blocked !== null;
   const run = async (action: 'startEgg' | 'restartEgg') => setErr((await game?.act({ action })) ?? null);
 
   return (
@@ -29,7 +32,7 @@ export function Incubator({ s }: { s: GameStateResponse }) {
             <>
               <p className="font-semibold">Chưa có trứng. Ấp một quả nhé! Cần {C.hatchDays} ngày làm việc liên tiếp, mỗi ngày dùng TTM đủ {C.validMinutes} phút.</p>
               <button type="button" className={gpBtn} disabled={full} onClick={() => run('startEgg')}>🥚 Bắt đầu ấp</button>
-              {full && <p className="text-sm text-[var(--gp-muted)]">Chuồng đã đủ {C.maxPets} slot (tính cả pet đang bỏ nhà), chưa ấp thêm được.</p>}
+              {blocked && <p className="text-sm text-[var(--gp-muted)]">{blocked}</p>}
             </>
           )}
           {egg?.status === 'incubating' && (
@@ -49,6 +52,7 @@ export function Incubator({ s }: { s: GameStateResponse }) {
             <>
               <p className="gp-head text-xl font-bold">Ối, trứng thối rồi 🥚💨</p>
               <button type="button" className={gpBtn} disabled={full} onClick={() => run('restartEgg')}>🥚 Ấp quả mới</button>
+              {blocked && <p className="text-sm text-[var(--gp-muted)]">{blocked}</p>}
             </>
           )}
           {err && <p className="text-sm font-semibold text-status-danger" role="alert">{err}</p>}

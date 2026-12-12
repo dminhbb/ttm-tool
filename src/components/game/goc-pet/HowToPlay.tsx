@@ -9,10 +9,11 @@ export const GUIDE_SEEN_KEY = 'ttm-game-pet:guide-seen';
 
 const STEPS: Array<{ art: React.ReactNode; title: string; text: string }> = [
   { art: <span className="text-5xl" aria-hidden="true">⏱️</span>, title: `Mỗi ngày làm việc, dùng TTM đủ ${C.validMinutes} phút`, text: 'Cộng dồn cả ngày. Vòng tròn trên thanh tiêu đề đầy là xong. Chỉ đếm số phút, không ghi nội dung bạn làm.' },
-  { art: <EggArt cracks={3} className="size-16" label="" />, title: `Ấp trứng ${C.hatchDays} ngày liền`, text: 'Mỗi ngày đủ 10 phút, trứng nứt thêm một vết. Lỡ 1 ngày làm việc là trứng thối 🥚💨, ấp lại quả mới. Cuối tuần, ngày lễ không tính.' },
+  { art: <EggArt cracks={3} className="size-16" label="" />, title: `Ấp trứng ${C.hatchDays} ngày liền`, text: `Mỗi ngày đủ ${C.validMinutes} phút, trứng nứt thêm một vết, đủ 3 vết là nở. Lỡ 1 ngày làm việc là trứng thối 🥚💨, ấp lại quả mới. Cuối tuần, ngày lễ không tính.` },
   { art: <span className="text-5xl" aria-hidden="true">🎁</span>, title: 'Nở ra con gì? Bí mật!', text: 'Một trong 12 con giáp, mỗi con có nhiều loại. Bé thành avatar của bạn và cả phòng đều biết bạn ấp ra con gì 😏' },
-  { art: <PetArt species="pig" variant="hong" level={3} className="size-16" label="" />, title: 'Nuôi bé qua 5 level', text: 'Mỗi ngày đủ 10 phút bé được ăn và lớn dần tới Huyền thoại. Bỏ bê 1 ngày bé đói, 2 ngày bé bỏ nhà đi, lần sau nữa là bé… tèo 🌈' },
-  { art: <span className="text-5xl" aria-hidden="true">🔮</span>, title: `Vào TTM ${C.tarotStreakDays} ngày liền: bói Tarot`, text: 'Chỉ cần đăng nhập, không cần đủ 10 phút. Chọn chủ đề (tình cảm, sự nghiệp, tài lộc, sức khỏe), bốc 1 lá để nghe lời bói. Có lúc kèm lộc 🍖 🛡️ 🍀, có lúc là một lời chúc.' },
+  { art: <PetArt species="pig" variant="hong" level={3} className="size-16" label="" />, title: 'Nuôi bé qua 5 level', text: `Cho bé ăn nhiều ngày làm việc liên tiếp để lên level: ${C.levelUpDays.join('/')} ngày để lên Lv2/3/4/5. Lỡ 1 ngày thì chuỗi về 0 và bé đói, 2 ngày bé bỏ nhà đi, lần sau nữa là bé… tèo 🌈` },
+  { art: <span className="text-5xl" aria-hidden="true">🧊</span>, title: `Bé đạt Lv${C.freezeMinLevel}? Đóng băng để ấp bé mới`, text: `Mỗi lúc chỉ nuôi 1 bé. Bé từ Lv${C.freezeMinLevel} có thể đóng băng (không cần ăn, không đi dạo) để bạn ấp trứng mới. Bé Lv5 không cần ăn nữa. Sưu tập tối đa ${C.maxPets} bé.` },
+  { art: <span className="text-5xl" aria-hidden="true">🔮</span>, title: `Vào TTM ${C.tarotStreakDays} ngày liền: bói Tarot`, text: `Chỉ cần đăng nhập, không cần đủ ${C.validMinutes} phút. Chọn chủ đề (tình cảm, sự nghiệp, tài lộc, sức khỏe), bốc 1 lá để nghe lời bói. Có lúc kèm lộc 🍖 🛡️ 🍀, có lúc là một lời chúc.` },
 ];
 
 export function HowToPlay({ onClose }: { onClose: () => void }) {

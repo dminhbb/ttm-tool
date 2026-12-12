@@ -112,7 +112,7 @@ export const TTM_FUNNEL_CRITERIA = {
   L01: { name: 'Tổng epic', definition: 'Mọi Epic trong phạm vi dữ liệu để tính toán (kể cả Cancelled)' },
   L02: { name: 'Epic trong phạm vi tính TTM', definition: 'L01 − các Epic có status Cancelled − các Epic ngoại lệ (Epic trong danh sách Black listed + Epic thuộc dự án có Time to Market = N) − các Epic thuộc nhóm rule không có rule TTM-CNTT (Rule Management)' },
   L03: { name: 'Epic chuẩn hoá dữ liệu', definition: 'L02 − các Epic bị đánh dấu "Sai lệch dữ liệu"' },
-  L04a: { name: 'Epic hoàn thành', definition: 'Các Epic có R4G Date trong L03' },
+  L04a: { name: 'Ready for Golive', definition: 'Các Epic có R4G Date trong L03' },
   L04b: { name: 'Epic chưa hoàn thành', definition: 'Các Epic không có R4G Date trong L03' },
   L05aa: { name: 'Epic đạt TTM-CNTT', definition: 'Các Epic Đạt TTM-CNTT trong L04a' },
   L05ab: { name: 'Epic không đạt TTM-CNTT (nhóm 1)', definition: 'Các Epic không Đạt TTM-CNTT trong L04a (R4G Date muộn hơn Target R4G)' },

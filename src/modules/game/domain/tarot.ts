@@ -43,7 +43,7 @@ export function tarotCard(id: number): TarotCard {
 }
 
 export const BUFF_INFO: Record<BuffType, { emoji: string; name: string; effect: string }> = {
-  meat: { emoji: '🍖', name: 'Lộc ăn', effect: 'Cho 1 pet ở nhà thêm 1 bữa. Pet đang đói thì hết đói ngay.' },
+  meat: { emoji: '🍖', name: 'Lộc ăn', effect: 'Cộng 1 ngày vào chuỗi lên level của pet đang nuôi. Pet đang đói thì hết đói ngay.' },
   shield: { emoji: '🛡️', name: 'Khiên trứng', effect: 'Trứng gặp 1 ngày lỡ sẽ không ung (ngày đó không tính tiến độ).' },
   clover: { emoji: '🍀', name: 'Cỏ may mắn', effect: 'Lần nở kế tiếp may mắn hơn: ít rắn hơn, dễ ra rồng hơn 🤫' },
 };

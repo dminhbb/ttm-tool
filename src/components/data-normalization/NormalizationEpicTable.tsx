@@ -42,7 +42,7 @@ export function NormalizationEpicTable({ onBrowse, onReview, rows, tone, viewIss
           <TR>
             <TH className="min-w-[150px]">Epic</TH>
             <TH>PM/SM</TH>
-            <TH className="w-[1%] text-center" title="Review Notes — cờ cam: có comment, Giao việc To do; cờ xanh: Done; mắt gạch: bạn đã ẩn Epic. Bấm để mở Review Notes">Review</TH>
+            <TH className="w-[1%] text-center" title="Review Notes — cờ cam: có comment, Giao việc To do; cờ xanh: Done; mắt gạch: bạn đã ẩn Epic. Bấm để mở Review Notes">Comment</TH>
             <TH>Summary</TH>
             <TH>Status</TH>
             {showNotes && <TH>Nhận xét</TH>}

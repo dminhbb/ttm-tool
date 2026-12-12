@@ -8,7 +8,7 @@ const BAD_ID = () => NextResponse.json({ error: 'Mã phân loại không hợp l
 
 export async function PUT(request: NextRequest, context: RouteContext) {
   try {
-    const user = await requireUser(request, ['SUPERADMIN']);
+    const user = await requireUser(request, ['SUPERADMIN', 'ADMIN']);
     const id = positiveInt((await context.params).id);
     if (!id) return BAD_ID();
     const body = (await request.json().catch(() => ({}))) as { name?: unknown; expanded?: unknown };
@@ -22,7 +22,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 /** Refused (409) while articles use the category. */
 export async function DELETE(request: NextRequest, context: RouteContext) {
   try {
-    const user = await requireUser(request, ['SUPERADMIN']);
+    const user = await requireUser(request, ['SUPERADMIN', 'ADMIN']);
     const id = positiveInt((await context.params).id);
     if (!id) return BAD_ID();
     await deleteNewsLetterCategory(viewerOf(user), id);

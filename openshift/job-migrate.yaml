@@ -1,0 +1,62 @@
+# Chạy migration CSDL bằng chính image ứng dụng (image đã copy db/ + scripts/migrate-db.js).
+#
+# Dùng khi mã nguồn có migration mới. KHÔNG bao giờ thêm --init ở đây: --init chạy db/schema.sql
+# vốn mở đầu bằng DROP TABLE … CASCADE, chỉ dành cho database rỗng.
+#
+# Cài đặt CSDL lần đầu thì không dùng Job này — chạy db/install/ttm-monitor-schema.sql một lần bằng
+# psql/DBeaver (xem db/install/README.md), vì file đó đã ghi sẵn toàn bộ schema_migrations.
+#
+#   oc delete job ttm-monitor-migrate --ignore-not-found
+#   oc apply -f openshift/job-migrate.yaml
+#   oc logs -f job/ttm-monitor-migrate
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ttm-monitor-migrate
+  labels:
+    app: ttm-monitor
+    component: migrate
+spec:
+  backoffLimit: 1
+  # Giữ lại 1 giờ để đọc log rồi tự xoá.
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: ttm-monitor
+        component: migrate
+    spec:
+      restartPolicy: Never
+      # Phải TRÙNG với deployment.yaml — Job này pull đúng image đó từ cùng registry nội bộ.
+      # Xem ghi chú đầy đủ (lệnh tạo secret, khi nào xoá được) ở openshift/deployment.yaml.
+      imagePullSecrets:
+        - name: harbor-pull
+      containers:
+        - name: migrate
+          # Phải TRÙNG tag với Deployment, nếu không sẽ chạy migration của bản build khác.
+          image: harbor.mbbank.com.vn/qlda/ttm-monitor:latest
+          command: ["node", "scripts/migrate-db.js", "--target=local"]
+          envFrom:
+            - configMapRef:
+                name: ttm-monitor-config
+            - secretRef:
+                name: ttm-monitor-secret
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

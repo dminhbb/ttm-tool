@@ -2,7 +2,7 @@ import type { WorkCalendar } from '../domain/calendar';
 import { DEFAULT_CONFIG } from '../domain/config';
 import { addDays, type IsoDate } from '../domain/dates';
 import { addActivity, catchUp, closeDay, createPlayer, recordLogin, type EngineContext } from '../domain/engine';
-import type { ActionResult, GameEvent, PlayerState } from '../domain/types';
+import type { ActionResult, GameEvent, Pet, PlayerState } from '../domain/types';
 
 /** 2026-12-07 is a Monday. */
 export const MON: IsoDate = '2026-12-07';
@@ -50,3 +50,19 @@ export function skipDay(state: PlayerState, date: IsoDate, c: EngineContext = ct
 }
 
 export const day = (offset: number): IsoDate => addDays(MON, offset);
+
+export function makePet(id: string, seq: number, over: Partial<Pet> = {}): Pet {
+  return {
+    id, seq, species: 'pig', variant: 'hong', name: `Bé ${id}`, level: 1, streakDays: 0, status: 'healthy',
+    hasRunAway: false, away: null, foodDate: null, lastFedDate: null, hatchedOn: MON, diedOn: null, workdaysOwned: 0,
+    ...over,
+  };
+}
+
+export function withPets(...pets: Pet[]): PlayerState {
+  const s = newPlayer();
+  s.pets = pets;
+  s.hatchedCount = pets.length;
+  s.equippedPetId = pets[pets.length - 1]?.id ?? null;
+  return s;
+}

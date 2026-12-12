@@ -47,6 +47,9 @@ export const EXPORTABLE_TABLES: { label: string; tableName: string }[] = [
   { label: 'Float message', tableName: 'float_message_settings' },
   { label: 'Float message — thứ tự ưu tiên', tableName: 'float_message_priorities' },
   { label: 'Bình luận Epic', tableName: 'epic_comments' },
+  // QLDALÔ chat (REQ-20261211-01/-02): user-generated content, backed up like epic_comments.
+  { label: 'QLDALÔ — tin nhắn chat', tableName: 'shout_box_messages' },
+  { label: 'QLDALÔ — cờ mention chưa đọc', tableName: 'shout_box_mention_flags' },
   { label: 'Trạng thái xử lý Epic (TODO/DONE)', tableName: 'epic_task_status' },
   { label: 'Epic user tự ẩn', tableName: 'epic_hidden_by_users' },
   { label: 'Đăng ký tài khoản — đã đọc', tableName: 'user_registration_reads' },
@@ -117,6 +120,8 @@ export const SMART_CONFIG_TABLES: readonly string[] = [
   'float_message_settings',
   'float_message_priorities',
   'epic_comments',
+  'shout_box_messages',
+  'shout_box_mention_flags',
   'epic_task_status',
   'epic_hidden_by_users',
   'user_registration_reads',
@@ -152,6 +157,7 @@ export const SMART_EXCLUDED_TABLES: readonly string[] = [
   // "Góc Pet" game (REQ-20261201-01): play data of THIS environment (incl. private daily minutes, BRD BR-09), not config.
   'game_feed',
   'game_feed_prefs',
+  'game_pet_pairs',
   'game_player_states',
   'game_rng_log',
   // Token of the automatic import API (2026-11-13): a secret of THIS environment, like api_keys.

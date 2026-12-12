@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { X } from '@phosphor-icons/react';
+import { DEFAULT_CONFIG } from '@/modules/game/domain/config';
 import { useGame } from './GameProvider';
 import { EggArt, PetArt } from './PetArt';
 
@@ -10,7 +11,7 @@ import { EggArt, PetArt } from './PetArt';
 const HERO_IMAGE = '/game/rong-huyen-thoai.jpg';
 
 const FEATURES: Array<{ icon: React.ReactNode; title: string; text: string }> = [
-  { icon: <EggArt cracks={3} className="size-10" label="" />, title: 'Ấp trứng 5 ngày', text: 'Mỗi ngày dùng TTM đủ 10 phút là trứng nứt thêm' },
+  { icon: <EggArt cracks={3} className="size-10" label="" />, title: 'Ấp trứng 5 ngày', text: `Mỗi ngày dùng TTM đủ ${DEFAULT_CONFIG.validMinutes} phút là trứng nứt thêm` },
   { icon: <span className="text-4xl" aria-hidden="true">🐲</span>, title: '12 con giáp bí mật', text: 'Nở ra con gì? Không ai biết trước, kể cả bạn' },
   { icon: <span className="text-4xl" aria-hidden="true">🔮</span>, title: 'Bói Tarot nhận lộc', text: 'Vào TTM 3 ngày liền, bốc 1 lá xem vận may' },
 ];

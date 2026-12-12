@@ -109,6 +109,95 @@
 .gp-intro-cta:focus-visible { outline: 3px solid #fbbf24; outline-offset: 3px; }
 .gp-intro-peek { animation: gp-hop 1.8s ease-in-out infinite; }
 
+/* Noel (REQ-20261209-01): accessories drawn inside the pet SVG, and the snowy Sở thú. */
+:root {
+  --gp-noel-red: #d6303a; --gp-noel-red-dark: #a8202b; --gp-noel-white: #fffaf0; --gp-noel-gold: #f0a400;
+  --gp-noel-outline: rgb(60 20 30 / 38%); --gp-noel-green: #1f7a4a; --gp-noel-green-dark: #135a35;
+  --gp-noel-night: #14213d; --gp-noel-sky: #3a5ba0; --gp-noel-dawn: #9fc2f0; --gp-noel-snow: #f4f9ff; --gp-noel-ice: #cfe3ff;
+  --gp-noel-ink: #17325c;
+}
+.gp-noel-red { fill: var(--gp-noel-red); }
+.gp-noel-red-dark { fill: var(--gp-noel-red-dark); }
+.gp-noel-white { fill: var(--gp-noel-white); }
+.gp-noel-gold-fill { fill: var(--gp-noel-gold); }
+.gp-noel-line { stroke: var(--gp-noel-outline); stroke-width: 2.4; stroke-linejoin: round; }
+.gp-noel-runner { fill: none; stroke: var(--gp-noel-gold); stroke-width: 5; stroke-linecap: round; }
+.gp-noel-rope { fill: none; stroke: var(--gp-noel-gold); stroke-width: 3; stroke-linecap: round; }
+/* A pair that walks hand in hand on one sleigh: the sleigh is two layers, one behind and one in front of the pets. */
+.gp-pair-sleigh { position: absolute; left: -12px; bottom: -12px; width: calc(100% + 66px); aspect-ratio: 320 / 90; pointer-events: none; }
+.gp-pair-sleigh svg { display: block; width: 100%; height: 100%; }
+.gp-pair-hands { position: absolute; left: 50%; bottom: 16px; z-index: 12; transform: translateX(-50%); font-size: 20px; line-height: 1; filter: drop-shadow(0 1px 0 var(--gp-noel-white)); }
+.gp-noel-prize { background: linear-gradient(135deg, #fff1f1, #f1fff6); border: 3px solid var(--gp-noel-red); }
+.gp-noel-banner { background: linear-gradient(90deg, var(--gp-noel-red), var(--gp-noel-green)); color: var(--gp-noel-white); }
+/* Sở thú in its Christmas look (only while the event is open): night-blue sky, snowy ground, pines, lights, falling snow. */
+.gp-lawn.gp-noel {
+  background:
+    radial-gradient(circle at 84% 13%, #fff6cf 0 2.6%, rgb(255 246 207 / 25%) 3.8%, transparent 6%),
+    linear-gradient(var(--gp-noel-night), var(--gp-noel-sky) 17%, var(--gp-noel-dawn) 24.5%, var(--gp-noel-snow) 25%, var(--gp-noel-ice) 100%);
+  border-color: var(--gp-noel-ice);
+}
+.gp-lawn.gp-noel::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 17%; height: 11%; pointer-events: none;
+  background:
+    radial-gradient(ellipse 22% 100% at 12% 100%, var(--gp-noel-snow) 0 98%, transparent 100%),
+    radial-gradient(ellipse 28% 100% at 46% 100%, var(--gp-noel-snow) 0 98%, transparent 100%),
+    radial-gradient(ellipse 24% 100% at 82% 100%, var(--gp-noel-snow) 0 98%, transparent 100%);
+}
+.gp-lawn.gp-noel::after {
+  content: ''; position: absolute; inset: 27% 0 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse 120px 14px at 22% 30%, var(--gp-noel-ice) 0 60%, transparent 62%),
+    radial-gradient(ellipse 160px 16px at 68% 58%, var(--gp-noel-ice) 0 60%, transparent 62%),
+    radial-gradient(ellipse 100px 12px at 40% 86%, var(--gp-noel-ice) 0 60%, transparent 62%);
+  opacity: .6;
+}
+.gp-noel-garland {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 3; height: 34px; pointer-events: none;
+  background: radial-gradient(ellipse 60px 15px at 30px 0, transparent 0 96%, var(--gp-noel-green-dark) 97% 100%) 0 0 / 60px 24px repeat-x;
+}
+.gp-noel-garland i {
+  position: absolute; top: 12px; width: 9px; height: 13px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  animation: gp-tw 1.7s ease-in-out infinite;
+}
+.gp-noel-garland i:nth-child(4n + 1) { background: var(--gp-noel-red); }
+.gp-noel-garland i:nth-child(4n + 2) { background: var(--gp-noel-gold); }
+.gp-noel-garland i:nth-child(4n + 3) { background: var(--gp-noel-dawn); }
+.gp-noel-garland i:nth-child(4n) { background: var(--gp-noel-white); }
+.gp-snowflake {
+  position: absolute; top: -26px; z-index: 6; pointer-events: none; color: var(--gp-noel-white); line-height: 1;
+  text-shadow: 0 0 2px var(--gp-noel-sky), 0 0 5px var(--gp-noel-dawn); animation: gp-snow linear infinite;
+}
+@keyframes gp-snow {
+  from { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(var(--gp-sway, 18px), 250px, 0) rotate(180deg); }
+  to { transform: translate3d(calc(var(--gp-sway, 18px) * -0.5), 520px, 0) rotate(360deg); }
+}
+.gp-noel-tree { position: absolute; z-index: 2; line-height: 1; filter: drop-shadow(0 4px 2px rgb(20 33 61 / 35%)); user-select: none; }
+.gp-noel-tree .gp-noel-star { position: absolute; top: -4%; left: 50%; transform: translateX(-50%); font-size: .42em; animation: gp-tw 1.5s ease-in-out infinite; }
+.gp-noel-prop { position: absolute; z-index: 2; line-height: 1; user-select: none; filter: drop-shadow(0 3px 2px rgb(20 33 61 / 30%)); }
+.gp-noel-card { position: relative; overflow: hidden; border-color: var(--gp-noel-red); }
+.gp-noel-card::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 7px;
+  background: repeating-linear-gradient(45deg, var(--gp-noel-red) 0 10px, var(--gp-noel-white) 10px 20px);
+}
+.gp-noel-card > * { position: relative; }
+/* Noel "what's new" popup (REQ-20261209-02): night sky with snow over a white card. */
+.gp-noel-pop { background: var(--gp-noel-white); border: 3px solid var(--gp-noel-red); }
+.gp-noel-pop-sky { background: radial-gradient(circle at 82% 22%, #fff6cf 0 5%, transparent 9%), linear-gradient(var(--gp-noel-night), var(--gp-noel-sky) 70%, var(--gp-noel-dawn)); }
+.gp-noel-pop-hill { background: radial-gradient(ellipse 70% 100% at 50% 100%, var(--gp-noel-snow) 0 98%, transparent 100%); }
+.gp-noel-pop-cta {
+  background: linear-gradient(90deg, var(--gp-noel-red), var(--gp-noel-red-dark)); color: var(--gp-noel-white);
+  box-shadow: 0 8px 20px rgb(214 48 58 / 40%); transition: transform .15s;
+}
+.gp-noel-pop-cta:hover { transform: translateY(-2px) scale(1.02); }
+.gp-noel-pop-cta:focus-visible { outline: 3px solid var(--gp-noel-gold); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .gp-noel-pop-cta { transition: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gp-snowflake { display: none; }
+  .gp-noel-garland i, .gp-noel-tree .gp-noel-star { animation: none !important; }
+}
 @media (prefers-reduced-motion: reduce) {
   .gp-intro-halo, .gp-intro-rays, .gp-intro-float, .gp-intro-spark, .gp-intro-peek { animation: none !important; }
   .gp-intro-cta { transition: none; }

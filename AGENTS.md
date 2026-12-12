@@ -36,6 +36,40 @@ the two folders. The GitHub repository may be public, so it must never carry the
   `public/brd/py_jira_api_sample.csv`).
 - Secrets stay out of the tree on both sides (`.env*`, `tools/mcp-dev-proxy/.proxy-token`, `.npmrc`).
 
+# Check version trước khi code — tránh xung đột / mất code
+
+Mọi agent (Claude Code, Codex, Cursor, người làm tay…) **bắt buộc** kiểm tra local có đang lạc hậu so với
+GitLab (nhánh `origin/uat` và nhánh đang làm việc) **trước khi bắt đầu code** — không chỉ mỗi lần merge. Làm
+việc trên bản cũ khi remote đã có code mới là nguồn gốc của xung đột (conflict) và mất code khi push.
+
+Thực hiện theo thứ tự:
+
+1. **Fetch code mới nhất về** (không đổi working tree, chỉ cập nhật remote-tracking):
+   ```bash
+   git fetch origin uat
+   git fetch origin uat-minhnd7   # hoặc nhánh đang làm việc (git branch --show-current)
+   ```
+2. **Kiểm tra local có lạc hậu không** — nhìn số commit mới trên remote chưa có ở local:
+   ```bash
+   git log --oneline HEAD..origin/uat
+   git rev-list --left-right --count HEAD...origin/uat   # "trái phải": local / remote
+   ```
+   - Nếu `git log HEAD..origin/uat` trả về **có commit** → local **lạc hậu**, phải merge trước khi code.
+   - Lệnh `rev-list` in ra dạng `a	b` (a = commit chỉ có ở local, b = commit chỉ có ở remote). Muốn xem
+     nhánh hiện tại đã đầy đủ chưa: bên phải `b` > 0 nghĩa là remote có code chưa kéo về.
+
+3. **Nếu local lạc hậu → cảnh báo + khuyến nghị merge trước khi code**, không được code tiếp trên bản cũ:
+   ```bash
+   git merge origin/uat --no-edit
+   ```
+   Hoặc merge nhánh cùng luồng phù hợp (`origin/uat-minhnd7`, …) nếu đang phát triển riêng. Sau merge,
+   chạy lại `git rev-list --left-right --count HEAD...origin/uat` để xác nhận đã đồng bộ.
+
+4. **Lưu ý về `version.json`**: build stamp (`"build": "yymmdd.hhmm"`) gần như **luôn khác nhau** giữa local
+   và remote, vì *mỗi commit* đều cập nhật `version.json` theo AGENTS.md. Vì vậy **không dùng con số build
+   stamp làm tiêu chí "lệch"**. Tiêu chí lạc hậu duy nhất là **git** (`git log HEAD..origin/uat` /
+   `git rev-list`). `version.json` chỉ là mốc thời gian build, không phải tín hiệu đồng bộ.
+
 # Multi-database — local + Supabase (Aiven retired)
 
 This project runs against two Postgres targets in parallel: the developer's local instance and a

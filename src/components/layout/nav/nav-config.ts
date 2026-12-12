@@ -2,19 +2,20 @@
 // Thêm mục có `roles` thì thêm cả PAGE_ROLES trong AppShell.tsx.
 import {
   Bandaids,
+  BookOpenText,
   Broom,
   Browsers,
   Calculator,
-  CalendarStar,
   ChartLineUp,
+  CirclesThree,
   ClockCounterClockwise,
   Database,
   Faders,
   Funnel,
+  GameController,
   GearSix,
   Globe,
   ListChecks,
-  ListStar,
   Lock,
   PawPrint,
   Prohibit,
@@ -52,12 +53,12 @@ export const NAVIGATION: readonly NavNode[] = [
   { id: 'news-letter', href: '/news-letter', featureKey: 'news_letter', icon: Rss, label: 'Bản tin' },
   {
     id: 'ttm',
-    icon: CalendarStar,
+    icon: CirclesThree,
     label: 'Time to Market tool',
     children: [
       { id: 'ttm-dashboard', href: '/ttm-dashboard-2', featureKey: 'ttm_dashboard_2', icon: Funnel, label: 'TTM Dashboard 2', pinned: true },
       { id: 'epic-alerts', href: '/epic-alerts-15', featureKey: 'epic_alerts_15', icon: Browsers, label: 'Quản trị Epic', pinned: true },
-      { id: 'data-normalization', href: '/data-normalization', featureKey: 'data_normalization', icon: Broom, label: 'Chuẩn hoá dữ liệu', pinned: true },
+      { id: 'data-normalization', href: '/data-normalization', featureKey: 'data_normalization', icon: Broom, label: 'Sửa thông tin khai báo', pinned: true },
       { id: 'ttm-calculator', href: '/ttm-calculator', featureKey: 'ttm_calculator', icon: Calculator, label: 'TTM Calculator', pinned: true },
       { id: 'ttm-config', icon: Faders, label: 'Cấu hình module TTM', roles: ADMIN_VIEW_ROLES, children: TTM_MODULE_CONFIG },
       { id: 'epic-reports', href: '/reports', featureKey: 'epic_reports', icon: Bandaids, label: 'Epic Report' },
@@ -66,15 +67,24 @@ export const NAVIGATION: readonly NavNode[] = [
   // Module PMS — framework only for now.
   {
     id: 'pms',
-    icon: ListStar,
+    icon: BookOpenText,
     label: 'Project Management',
     children: [
       { id: 'pms-projects', disabled: true, icon: ShareNetwork, label: 'Danh mục dự án' },
       { id: 'pms-config', disabled: true, icon: Faders, label: 'Cấu hình module PMS' },
     ],
   },
-  // "Góc Pet" is a direct entry: its former "Game Center" group had nothing else in it.
-  { id: 'goc-pet', href: '/goc-pet', featureKey: GAME_NAV_KEY, icon: PawPrint, label: 'Góc Pet' },
+  // "Game Center" group — "Góc Pet" lives under it (owner 2026-12-04, back to a group so the menu
+  // has room to grow game modules). GAME_NAV_KEY gates it: AppShell adds it to the hidden keys while
+  // the game is off, and visibleNavigation drops the whole group when its only child is hidden.
+  {
+    id: 'game-center',
+    icon: GameController,
+    label: 'Game Center',
+    children: [
+      { id: 'goc-pet', href: '/goc-pet', featureKey: GAME_NAV_KEY, icon: PawPrint, label: 'Góc Pet' },
+    ],
+  },
   {
     id: 'system',
     icon: GearSix,

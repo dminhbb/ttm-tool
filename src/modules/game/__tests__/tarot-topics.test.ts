@@ -81,7 +81,7 @@ describe('Tarot by topic (owner 2026-12-02)', () => {
     const r = unwrap(drawTarot(withTicket(2), 1, 'career', day(3), ctx));
     const e = r.events.find((x) => x.type === 'tarot_drawn');
     assert.ok(e && e.type === 'tarot_drawn' && e.topic === 'career');
-    const draft = eventToFeedDraft(e, 5);
+    const draft = eventToFeedDraft(e);
     assert.equal(draft?.visibility, 'private');
     assert.equal(draft?.payload.topic, 'career');
   });

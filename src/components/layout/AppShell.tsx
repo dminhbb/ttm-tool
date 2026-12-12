@@ -40,9 +40,11 @@ import { fallbackPathFor, pageFeatureKey } from '@/lib/feature-access';
 import { SUSPENDED_PATH, SYSTEM_SUSPENSION_CHANGED_EVENT } from '@/lib/system-suspension';
 import { resolveScreenKeyFromPathname, trackScreenVisit } from '@/lib/visit-counter-client';
 import { EpicQuickSearch } from '@/components/epic-search/EpicQuickSearch';
+import { ShoutBox } from '@/components/shout-box/ShoutBox';
 import { GameProvider, useGame } from '@/components/game/GameProvider';
 import { PetHeaderWidget } from '@/components/game/PetHeaderWidget';
 import { GameIntroPopup } from '@/components/game/GameIntroPopup';
+import { GameNoelPopup } from '@/components/game/GameNoelPopup';
 import { PetWalk } from '@/components/game/PetWalk';
 
 interface SidebarContentProps {
@@ -167,7 +169,7 @@ const PAGE_ROLES: Record<string, UserRole[]> = {
   // /data-review/[batchId] drills into "Nguồn dữ liệu" — same SUPERADMIN-only gate as its API.
   '/data-review': SUPERADMIN_ONLY,
   // "Soạn bài viết" of Bản tin (editing /news-letter/<id>/edit is refused by its API for any other role).
-  '/news-letter/new': SUPERADMIN_ONLY,
+  '/news-letter/new': ['SUPERADMIN', 'ADMIN'],
   // Release Notes — only ADMIN and above (REQ-20261203-09; the API route enforces the same gate).
   '/change-log': ['SUPERADMIN', 'ADMIN'],
 };
@@ -254,6 +256,8 @@ function AppShellInner({ children }: AppShellProps) {
   }, []);
   const [mustChangePassword, setMustChangePassword] = React.useState(false);
   const [role, setRole] = React.useState<UserRole | null>(null);
+  // Username of the logged-in account (local part of their email) — QLDALÔ uses it to right-align own messages.
+  const [currentUsername, setCurrentUsername] = React.useState('');
   // Username being viewed while a SUPERADMIN is in "View as" mode (badge bottom-right).
   const [viewAsUsername, setViewAsUsername] = React.useState<string | null>(null);
   const [pendingUserTicketsCount, setPendingUserTicketsCount] = React.useState(0);
@@ -303,11 +307,14 @@ function AppShellInner({ children }: AppShellProps) {
     // ?path= lets the server renew the session when this screen is one of the renewing ones (session-policy.ts).
     fetch(`/api/auth/me?path=${encodeURIComponent(pathname)}`, { cache: 'no-store' })
       .then((response) => (response.ok ? response.json() : null))
-      .then((data: { hiddenFeatureKeys?: string[]; systemSuspension?: { restricted: boolean } | null; user?: { email?: string; mustChangePassword?: boolean; role: UserRole; viewAs?: unknown } } | null) => {
+      .then((data: { hiddenFeatureKeys?: string[]; systemSuspension?: { restricted: boolean } | null; user?: { email?: string; mustChangePassword?: boolean; role: UserRole; viewAs?: { actorEmail?: string } | null } } | null) => {
         if (cancelled || !data?.user) return;
         setRole(data.user.role);
         setSystemSuspension(data.systemSuspension ?? null);
         setViewAsUsername(data.user.viewAs && data.user.email ? extractUsername(data.user.email) : null);
+        // The real account's username: data.user.email is the viewed user's while in "View as" — read the actor's
+        // email for that case (QLDALÔ is hidden under viewAs anyway, this just keeps the value sane).
+        setCurrentUsername(data.user.viewAs?.actorEmail ? extractUsername(data.user.viewAs.actorEmail) : extractUsername(data.user.email ?? ''));
         setHiddenFeatureKeys(new Set(data.hiddenFeatureKeys ?? []));
         window.sessionStorage.setItem(ROLE_CACHE_KEY, data.user.role);
         // Unconditional sync (not just "set true"): AppShell is a shared layout that survives a
@@ -463,6 +470,8 @@ function AppShellInner({ children }: AppShellProps) {
       {!suspensionRestricted && <AdPopupDisplay />}
       {/* "Tìm nhanh Epic" — key F on any page of the full shell (owner 2026-11-11). */}
       {role !== null && !suspensionRestricted && <EpicQuickSearch />}
+      {/* "Shout box" (owner 2026-12-11, REQ-20261211-01) — hidden while "Xem dưới quyền" (viewAs). */}
+      {role !== null && !suspensionRestricted && viewAsUsername === null && <ShoutBox role={role} username={currentUsername} />}
       <ChangePasswordModal isForceChangePassword isOpen={mustChangePassword} onClose={() => {}} />
       {/* Only in the full shell (never the embedded/iframe branch above), so a dashboard drill-down
           popup doesn't run a second trigger/poll alongside its parent page. */}
@@ -540,6 +549,8 @@ function AppShellInner({ children }: AppShellProps) {
       {!mustChangePassword && !suspensionRestricted && <PetWalk className={desktopNavigationExpanded ? 'lg:left-64' : 'lg:left-[72px]'} />}
       {/* Góc Pet launch popup (REQ-20261202-12): from introPopupFromMs (server time), once per player. */}
       {!mustChangePassword && !suspensionRestricted && <GameIntroPopup />}
+      {/* Góc Pet Noel "what's new" popup (REQ-20261209-02): from 06:00 10/12/2026 (server time), once per player. */}
+      {!mustChangePassword && !suspensionRestricted && <GameNoelPopup />}
     </div>
     </NewsLetterUnreadContext.Provider>
   );

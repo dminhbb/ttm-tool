@@ -90,8 +90,12 @@ export function SplitLayer({ top, bottom, segments, minShare = 0.14, fontMain, f
     const path = `M ${tx0} ${ty0} A ${top.rx} ${top.ry} 0 0 0 ${tx1} ${ty1} L ${bx1} ${by1} A ${bottom.rx} ${bottom.ry} 0 0 1 ${bx0} ${by0} Z`;
     const midX = (tx0 + tx1 + bx0 + bx1) / 4;
     const widthAtMid = ((tx1 - tx0) + (bx1 - bx0)) / 2;
-    const textWidth = Math.max(segment.main.length * fontMain * 0.62, segment.sub.length * fontSub * 0.56);
-    return { segment, tx0, tx1, ty1, bx1, by1, path, midX, inside: textWidth <= widthAtMid - 8 };
+    // The count (main) and the name (sub) are placed independently: a short count stays inside the
+    // layer even when the longer name overflows and has to be called out beside it (owner 2026-12-10).
+    const mainInside = segment.main.length * fontMain * 0.62 <= widthAtMid - 8;
+    const subInside = segment.sub.length * fontSub * 0.56 <= widthAtMid - 8;
+    const inside = mainInside && subInside;
+    return { segment, tx0, tx1, ty1, bx0, bx1, by1, path, midX, inside, mainInside, subInside };
   });
 
   const sideIndex = { left: 0, right: 0 };
@@ -101,7 +105,10 @@ export function SplitLayer({ top, bottom, segments, minShare = 0.14, fontMain, f
     const labelY = midY - 8 + slot * 36;
     const dir = side === 'right' ? 1 : -1;
     const rimX = side === 'right' ? top.cx + top.rx : top.cx - top.rx;
-    return { ...item, side, labelY, elbowX: rimX + dir * calloutElbow, endX: rimX + dir * calloutEnd };
+    // When the count is rendered inside the layer, the pointer line must start at the segment's
+    // side edge (not its centre) so it doesn't run through the number.
+    const lineStartX = item.mainInside ? (side === 'right' ? (item.tx1 + item.bx1) / 2 : (item.tx0 + item.bx0) / 2) : item.midX;
+    return { ...item, side, labelY, lineStartX, elbowX: rimX + dir * calloutElbow, endX: rimX + dir * calloutEnd };
   });
 
   return (
@@ -136,15 +143,15 @@ export function SplitLayer({ top, bottom, segments, minShare = 0.14, fontMain, f
           >
             <path d={item.path} fill={segment.fill} />
             <ellipse cx={top.cx} cy={top.cy} rx={top.rx} ry={top.ry} fill={segment.lidFill} clipPath={`url(#${clipPrefix}-${index})`} />
-            {item.inside && (
-              <>
-                <text x={item.midX} y={midY + fontMain * 0.15} fill="#ffffff" fontSize={fontMain} fontWeight="800" textAnchor="middle" fontFamily={FONT}>
-                  {segment.main}
-                </text>
-                <text x={item.midX} y={midY + fontMain * 0.15 + fontSub + 6} fill="#ffffffd9" fontSize={fontSub} fontWeight="500" textAnchor="middle" fontFamily={FONT}>
-                  {segment.sub}
-                </text>
-              </>
+            {item.mainInside && (
+              <text x={item.midX} y={midY + fontMain * 0.15} fill="#ffffff" fontSize={fontMain} fontWeight="800" textAnchor="middle" fontFamily={FONT}>
+                {segment.main}
+              </text>
+            )}
+            {item.subInside && (
+              <text x={item.midX} y={midY + fontMain * 0.15 + fontSub + 6} fill="#ffffffd9" fontSize={fontSub} fontWeight="500" textAnchor="middle" fontFamily={FONT}>
+                {segment.sub}
+              </text>
             )}
           </g>
         );
@@ -159,20 +166,24 @@ export function SplitLayer({ top, bottom, segments, minShare = 0.14, fontMain, f
       {callouts.map((item) => (
         <g key={`callout-${item.segment.key}`} className="cursor-pointer" onClick={item.segment.onActivate ?? item.segment.onOpenDetail}>
           <path
-            d={`M ${item.midX} ${midY} L ${item.elbowX} ${item.labelY} L ${item.endX} ${item.labelY}`}
+            d={`M ${item.lineStartX} ${midY} L ${item.elbowX} ${item.labelY} L ${item.endX} ${item.labelY}`}
             stroke={item.segment.calloutColor}
             strokeWidth="1.6"
             fill="none"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <circle cx={item.midX} cy={midY} r="2.5" fill={item.segment.calloutColor} />
-          <text x={item.endX + (item.side === 'right' ? 6 : -6)} y={item.labelY - 3} fill={item.segment.calloutColor} fontSize="13" fontWeight="800" textAnchor={item.side === 'right' ? 'start' : 'end'} fontFamily={FONT}>
-            {item.segment.main}
-          </text>
-          <text x={item.endX + (item.side === 'right' ? 6 : -6)} y={item.labelY + 12} fill="#64748b" fontSize="11" fontWeight="500" textAnchor={item.side === 'right' ? 'start' : 'end'} fontFamily={FONT}>
-            {item.segment.sub}
-          </text>
+          <circle cx={item.lineStartX} cy={midY} r="2.5" fill={item.segment.calloutColor} />
+          {!item.mainInside && (
+            <text x={item.endX + (item.side === 'right' ? 6 : -6)} y={item.subInside ? item.labelY + 4 : item.labelY - 3} fill={item.segment.calloutColor} fontSize="13" fontWeight="800" textAnchor={item.side === 'right' ? 'start' : 'end'} fontFamily={FONT}>
+              {item.segment.main}
+            </text>
+          )}
+          {!item.subInside && (
+            <text x={item.endX + (item.side === 'right' ? 6 : -6)} y={item.mainInside ? item.labelY + 4 : item.labelY + 12} fill="#64748b" fontSize="11" fontWeight="500" textAnchor={item.side === 'right' ? 'start' : 'end'} fontFamily={FONT}>
+              {item.segment.sub}
+            </text>
+          )}
         </g>
       ))}
     </g>

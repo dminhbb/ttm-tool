@@ -7,7 +7,7 @@ import { DevSimulator } from './DevSimulator';
 import { FeedTab } from './FeedTab';
 import { GUIDE_SEEN_KEY, HowToPlay } from './HowToPlay';
 import { Incubator } from './Incubator';
-import { AwayPetCard, EmptySlot, HomePetCard, Memorial } from './PetCards';
+import { AwayPetCard, EmptySlot, FrozenPetCard, HomePetCard, Memorial } from './PetCards';
 import { TarotTab } from './TarotTab';
 import { TodayCard, type GocPetTab } from './TodayCard';
 import { ZooTab } from './ZooTab';
@@ -50,7 +50,8 @@ export function GocPetView({ initialTab }: { initialTab: GocPetTab }) {
             <button key={t.id} id={`gp-tab-${t.id}`} role="tab" type="button" aria-selected={tab === t.id} aria-controls="gp-panel" onClick={() => choose(t.id)}
               className={`gp-head relative shrink-0 rounded-full border-2 px-4 py-2 text-base font-bold ${tab === t.id ? 'border-[var(--gp-accent)] bg-[var(--gp-accent)] text-white' : 'border-[var(--gp-line)] bg-white hover:border-[var(--gp-accent)]'}`}>
               {t.label}
-              {t.id === 'tarot' && s.tarot.ticket && tab !== 'tarot' && <span className="gp-blink absolute -top-1 -right-1 size-3 rounded-full bg-[var(--gp-accent)]" aria-label="Có lượt bói" />}
+              {t.id === 'tarot' && (s.tarot.ticket || s.noel.ticket || s.noel.prize) && tab !== 'tarot' && <span className="gp-blink absolute -top-1 -right-1 size-3 rounded-full bg-[var(--gp-accent)]" aria-label="Có lượt bói hoặc quà Noel" />}
+              {t.id === 'zoo' && s.incomingPairRequests > 0 && tab !== 'zoo' && <span className="absolute -top-1.5 -right-1.5 rounded-full bg-status-danger px-1.5 text-xs text-white" aria-label={`${s.incomingPairRequests} lời mời ghép đôi`}>{s.incomingPairRequests}</span>}
               {t.id === 'feed' && s.unreadFeed > 0 && tab !== 'feed' && <span className="absolute -top-1.5 -right-1.5 rounded-full bg-status-danger px-1.5 text-xs text-white">{s.unreadFeed}</span>}
             </button>
           ))}
@@ -63,7 +64,7 @@ export function GocPetView({ initialTab }: { initialTab: GocPetTab }) {
             <Incubator s={s} />
             <section aria-labelledby="gp-pets">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <h2 id="gp-pets" className="gp-head text-2xl font-bold">Chuồng pet ({pets.length}/{C.maxPets})</h2>
+                <h2 id="gp-pets" className="gp-head text-2xl font-bold">Bộ sưu tập pet ({pets.length}/{C.maxPets})</h2>
                 <label className="flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-sm font-semibold">
                   <input type="checkbox" checked={s.useOriginalAvatar} onChange={(e) => void game.act({ action: 'useOriginalAvatar', value: e.target.checked })} />
                   Dùng ảnh gốc làm avatar
@@ -74,7 +75,8 @@ export function GocPetView({ initialTab }: { initialTab: GocPetTab }) {
                 </label>
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {pets.map((p) => (p.status === 'away' ? <AwayPetCard key={p.id} pet={p} s={s} /> : <HomePetCard key={p.id} pet={p} s={s} />))}
+                {pets.map((p) => (p.status === 'away' ? <AwayPetCard key={p.id} pet={p} s={s} />
+                  : p.status === 'frozen' ? <FrozenPetCard key={p.id} pet={p} s={s} /> : <HomePetCard key={p.id} pet={p} s={s} />))}
                 {Array.from({ length: Math.max(0, C.maxPets - pets.length) }, (_, i) => <EmptySlot key={`e${i}`} />)}
               </div>
             </section>

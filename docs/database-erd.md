@@ -1,10 +1,10 @@
 # TTM Monitor — ERD & từ điển dữ liệu
 
-> Sinh tự động bởi `scripts/db-schema-export.js` từ local (PostgreSQL 15.3), 2026-12-03.
+> Sinh tự động bởi `scripts/db-schema-export.js` từ local (PostgreSQL 15.3), 2026-12-11.
 > Không sửa tay: cấu trúc đọc từ CSDL, phần mô tả lấy từ `scripts/db-schema-catalog.json`. File cài đặt tương ứng:
 > `db/install/ttm-monitor-schema.sql`. Tài liệu sản phẩm chương 5 dùng cùng nguồn.
 
-**86 bảng** trong schema `public`, **75 khoá ngoại**, 4 hàm, 4 trigger. Sơ đồ Mermaid hiển thị trực tiếp trên GitHub / GitLab / VS Code (Markdown Preview Mermaid). Ký hiệu: `PK` khoá chính, `FK` khoá ngoại, `UK` duy nhất; quan hệ `||--o{` = một – nhiều (FK bắt buộc), `|o--o{` = không/một – nhiều (FK cho phép NULL), `||--o|` = một – một (FK cũng là khoá chính / duy nhất của bảng con).
+**89 bảng** trong schema `public`, **81 khoá ngoại**, 4 hàm, 4 trigger. Sơ đồ Mermaid hiển thị trực tiếp trên GitHub / GitLab / VS Code (Markdown Preview Mermaid). Ký hiệu: `PK` khoá chính, `FK` khoá ngoại, `UK` duy nhất; quan hệ `||--o{` = một – nhiều (FK bắt buộc), `|o--o{` = không/một – nhiều (FK cho phép NULL), `||--o|` = một – một (FK cũng là khoá chính / duy nhất của bảng con).
 
 ## Mục lục
 
@@ -17,12 +17,12 @@
 7. [Lịch sử & snapshot](#7-lịch-sử-snapshot) — 1 bảng
 8. [Cache dữ liệu dẫn xuất](#8-cache-dữ-liệu-dẫn-xuất) — 10 bảng
 9. [Cấu hình hệ thống](#9-cấu-hình-hệ-thống) — 5 bảng
-10. [Popup & Banner thông báo](#10-popup-banner-thông-báo) — 5 bảng
+10. [Popup & Banner thông báo](#10-popup-banner-thông-báo) — 7 bảng
 11. [Bản tin](#11-bản-tin) — 5 bảng
 12. [Change log (Release Notes)](#12-change-log-release-notes) — 1 bảng
 13. [SSO, API Key, token import & MCP Server](#13-sso-api-key-token-import-mcp-server) — 8 bảng
 14. [Nhật ký & thống kê sử dụng](#14-nhật-ký-thống-kê-sử-dụng) — 4 bảng
-15. [Góc Pet (game)](#15-góc-pet-game) — 4 bảng
+15. [Góc Pet (game)](#15-góc-pet-game) — 5 bảng
 16. [Danh sách khoá ngoại](#16-danh-sách-khoá-ngoại)
 
 ## 1. Xác thực & phân quyền
@@ -1861,6 +1861,24 @@ erDiagram
         int updated_by_user_id FK
         timestamptz updated_at
     }
+    shout_box_messages {
+        bigint id PK
+        int user_id FK
+        text user_name
+        varchar content
+        boolean is_deleted
+        timestamptz deleted_at
+        int deleted_by FK
+        timestamptz created_at
+        text username
+        text_array mentions
+        timestamptz recalled_at
+    }
+    shout_box_mention_flags {
+        int user_id PK, FK
+        bigint message_id PK, FK
+        timestamptz created_at
+    }
     users {
         int id PK
     }
@@ -1868,6 +1886,10 @@ erDiagram
     users ||--o{ ad_popup_impressions : "user_id"
     users |o--o{ float_message_settings : "updated_by_user_id"
     users |o--o{ float_message_priorities : "updated_by_user_id"
+    users |o--o{ shout_box_messages : "deleted_by"
+    users ||--o{ shout_box_messages : "user_id"
+    shout_box_messages ||--o{ shout_box_mention_flags : "message_id"
+    users ||--o{ shout_box_mention_flags : "user_id"
 ```
 
 Bảng tham chiếu ngoài nhóm (chỉ vẽ khoá chính): `users`.
@@ -1971,6 +1993,40 @@ Cấu hình Banner thông báo (Mặc định toàn hệ thống hoặc theo t�
 
 - `float_message_priorities_code_check`: CHECK (((code)::text = ANY ((ARRAY['FM-001'::character varying, 'FM-002'::character varying])::text[])))
 - `float_message_priorities_priority_check`: CHECK (((priority >= 1) AND (priority <= 8)))
+
+### `shout_box_messages`
+
+**Mới 11/12/2026 (REQ-20261211-01; nâng cấp REQ-20261211-02).** "QLDALÔ" (trước là "Shout box") — kênh chat chung của mọi user đăng nhập: mỗi dòng là một tin nhắn (content tối đa 100 ký tự, CHECK 1..100). `user_name` là snapshot họ tên lúc gửi; `username` là snapshot username (local-part email, lowercase) dùng hiển thị "{username}:{content}". `mentions` (TEXT[]) là danh sách username được @tag trong tin — sinh mention_flag cho user được tag. `recalled_at` đánh dấu tin đã bị chủ sở hữu thu hồi trong 24h (content → '~~Đã thu hồi~~'). `is_deleted`/`deleted_at`/`deleted_by` là xoá mềm của SUPERADMIN/ADMIN (moderation). Retention 30 ngày do `runDailyHousekeeping` dọn. Chống spam (10s cooldown, 3 tin/phút) do service/API chặn server-side, dùng index (user_id, created_at).
+
+| Cột | Kiểu | Null | Mặc định | Khoá | Ghi chú |
+|---|---|---|---|---|---|
+| `id` | bigint (tự tăng) | không |  | PK |  |
+| `user_id` | int | không |  | FK → users(id) |  |
+| `user_name` | text | không |  |  |  |
+| `content` | varchar(100) | không |  |  |  |
+| `is_deleted` | boolean | không | false |  |  |
+| `deleted_at` | timestamptz | có |  |  |  |
+| `deleted_by` | int | có |  | FK → users(id) |  |
+| `created_at` | timestamptz | không | now() |  |  |
+| `username` | text | không | ''::text |  |  |
+| `mentions` | text[] | không | '{}'::text[] |  |  |
+| `recalled_at` | timestamptz | có |  |  |  |
+
+- `shout_box_messages_content_check`: CHECK (((char_length((content)::text) >= 1) AND (char_length((content)::text) <= 100)))
+- index `idx_shout_box_messages_created_at`: btree (created_at)
+- index `idx_shout_box_messages_user_created`: btree (user_id, created_at)
+
+### `shout_box_mention_flags`
+
+**Mới 11/12/2026 (REQ-20261211-02).** Cờ mention chưa đọc của QLDALÔ: một row = "tin `message_id` là lần @tag gần nhất mà user `user_id` chưa xem". Khi user được tag mở popup QLDALÔ → tự mở + scroll tới tin đó rồi xoá row (clear flag). PK (user_id, message_id) nên mỗi user chỉ 1 flag cho tin tag cuối; FK ON DELETE CASCADE dọn theo khi xoá tin.
+
+| Cột | Kiểu | Null | Mặc định | Khoá | Ghi chú |
+|---|---|---|---|---|---|
+| `user_id` | int | không |  | PK, FK → users(id) |  |
+| `message_id` | bigint | không |  | PK, FK → shout_box_messages(id) |  |
+| `created_at` | timestamptz | không | now() |  |  |
+
+- index `idx_shout_box_mention_flags_user_created`: btree (user_id, created_at)
 
 ## 11. Bản tin
 
@@ -2505,6 +2561,22 @@ erDiagram
         boolean forced
         timestamptz created_at
     }
+    game_pet_pairs {
+        bigint id PK
+        varchar status
+        int requester_user_id FK
+        varchar requester_pet_id
+        int target_user_id FK
+        varchar target_pet_id
+        date requested_on
+        date started_on
+        date next_birth_on
+        int births_count
+        date ended_on
+        varchar ended_by
+        timestamptz created_at
+        timestamptz updated_at
+    }
     users {
         int id PK
     }
@@ -2512,6 +2584,8 @@ erDiagram
     users ||--o{ game_feed : "actor_user_id"
     users ||--o| game_feed_prefs : "user_id"
     users ||--o{ game_rng_log : "user_id"
+    users ||--o{ game_pet_pairs : "requester_user_id"
+    users ||--o{ game_pet_pairs : "target_user_id"
 ```
 
 Bảng tham chiếu ngoài nhóm (chỉ vẽ khoá chính): `users`.
@@ -2575,6 +2649,33 @@ Nhật ký mỗi lần quay nở trứng kèm bảng tỉ lệ đã dùng (kiể
 
 - index `idx_game_rng_log_user`: btree (user_id, created_at DESC)
 
+### `game_pet_pairs`
+
+Ghép đôi pet mùa Noel giữa hai người chơi: lời mời chờ đồng ý, cặp đang ghép (cùng đi dạo, 30 ngày sinh một pet con) và cặp đã kết thúc. Chỉ module `src/modules/game` đọc/ghi.
+
+| Cột | Kiểu | Null | Mặc định | Khoá | Ghi chú |
+|---|---|---|---|---|---|
+| `id` | bigint (tự tăng) | không |  | PK |  |
+| `status` | varchar(10) | không |  |  |  |
+| `requester_user_id` | int | không |  | FK → users(id) |  |
+| `requester_pet_id` | varchar(80) | không |  |  |  |
+| `target_user_id` | int | không |  | FK → users(id) |  |
+| `target_pet_id` | varchar(80) | không |  |  |  |
+| `requested_on` | date | không |  |  |  |
+| `started_on` | date | có |  |  |  |
+| `next_birth_on` | date | có |  |  |  |
+| `births_count` | int | không | 0 |  |  |
+| `ended_on` | date | có |  |  |  |
+| `ended_by` | varchar(20) | có |  |  |  |
+| `created_at` | timestamptz | không | now() |  |  |
+| `updated_at` | timestamptz | không | now() |  |  |
+
+- `game_pet_pairs_status_check`: CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'active'::character varying, 'ended'::character varying])::text[])))
+- `game_pet_pairs_two_owners`: CHECK ((requester_user_id <> target_user_id))
+- index `idx_game_pet_pairs_open`: btree (status) WHERE ((status)::text <> 'ended'::text)
+- index `idx_game_pet_pairs_requester`: btree (requester_user_id)
+- index `idx_game_pet_pairs_target`: btree (target_user_id)
+
 ## 16. Danh sách khoá ngoại
 
 | Bảng con | Cột | Tham chiếu | ON DELETE |
@@ -2597,6 +2698,8 @@ Nhật ký mỗi lần quay nở trứng kèm bảng tỉ lệ đã dùng (kiể
 | `float_message_settings` | updated_by_user_id | `users`(id) | SET NULL |
 | `game_feed` | actor_user_id | `users`(id) | CASCADE |
 | `game_feed_prefs` | user_id | `users`(id) | CASCADE |
+| `game_pet_pairs` | requester_user_id | `users`(id) | CASCADE |
+| `game_pet_pairs` | target_user_id | `users`(id) | CASCADE |
 | `game_player_states` | user_id | `users`(id) | CASCADE |
 | `game_rng_log` | user_id | `users`(id) | CASCADE |
 | `import_admission_settings` | updated_by_user_id | `users`(id) | SET NULL |
@@ -2632,6 +2735,10 @@ Nhật ký mỗi lần quay nở trứng kèm bảng tỉ lệ đã dùng (kiể
 | `scoring_rule_group_rules` | group_id | `scoring_rule_groups`(id) | CASCADE |
 | `scoring_rule_groups` | updated_by_user_id | `users`(id) | SET NULL |
 | `scoring_rule_settings` | updated_by_user_id | `users`(id) | SET NULL |
+| `shout_box_mention_flags` | message_id | `shout_box_messages`(id) | CASCADE |
+| `shout_box_mention_flags` | user_id | `users`(id) | CASCADE |
+| `shout_box_messages` | deleted_by | `users`(id) | NO ACTION |
+| `shout_box_messages` | user_id | `users`(id) | CASCADE |
 | `sso_auth_codes` | api_key_id | `api_keys`(id) | CASCADE |
 | `sso_auth_codes` | user_id | `users`(id) | CASCADE |
 | `system_suspension_settings` | updated_by_user_id | `users`(id) | SET NULL |

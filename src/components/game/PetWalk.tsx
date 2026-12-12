@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { DEFAULT_CONFIG as C } from '@/modules/game/domain/config';
-import { levelFor } from '@/modules/game/domain/engine';
+import { isMaxLevel } from '@/modules/game/domain/engine';
 import { createRng } from '@/modules/game/domain/rng';
 import { tarotCard } from '@/modules/game/domain/tarot';
 import { tarotReading } from '@/modules/game/domain/tarot-readings';
@@ -14,7 +14,8 @@ const TALK_MS = 5000;
 
 function linesFor(pet: Pet, s: GameStateResponse): string[] {
   const lines: string[] = [];
-  if (!s.isWorkday) lines.push('Hôm nay nghỉ, cho mình ngủ nướng nha 💤');
+  if (isMaxLevel(pet, C)) lines.push('Mình đã là Huyền thoại rồi, không cần ăn nữa nè ✨');
+  else if (!s.isWorkday) lines.push('Hôm nay nghỉ, cho mình ngủ nướng nha 💤');
   else if (pet.status === 'hungry') lines.push(`Đói quá… hôm nay dùng tool đủ ${C.validMinutes} phút cho mình ăn nha 😢`);
   else if (pet.lastFedDate === s.today) lines.push('No căng bụng rồi! Cảm ơn bạn 💕');
   else if (pet.foodDate === s.today) lines.push('Có phần ăn rồi kìa! Vào Góc Pet cho mình ăn nha 🍖');
@@ -27,7 +28,7 @@ function linesFor(pet: Pet, s: GameStateResponse): string[] {
 }
 
 /**
- * "Dắt pet đi dạo" (BRD 5.2c): the player's pets at home stroll along the bottom of every TTM screen, the avatar pet
+ * "Dắt pet đi dạo" (BRD 5.2c): the player's pets at home (never frozen ones, PT-22) stroll along the bottom of every TTM screen, the avatar pet
  * first. A hungry pet sits still and speaks up once by itself. Click a pet to hear it. Off via the Chuồng switch.
  */
 export function PetWalk({ className = '' }: { className?: string }) {
@@ -89,7 +90,7 @@ export function PetWalk({ className = '' }: { className?: string }) {
               className="pointer-events-auto relative block size-[72px]">
               <span className={`block size-full ${isHungry ? '' : 'gp-face'}`} style={isHungry ? undefined : anim}>
                 <span className={`block size-full ${isHungry ? '' : 'gp-bob'}`}>
-                  <PetArt species={pet.species} variant={pet.variant} level={levelFor(pet.meals, C)} mood={isHungry ? 'hungry' : 'happy'} className="size-full drop-shadow" label="" />
+                  <PetArt species={pet.species} variant={pet.variant} level={pet.level} mood={isHungry ? 'hungry' : 'happy'} noelItems={pet.noelItems} className="size-full drop-shadow" label="" />
                 </span>
               </span>
               {isHungry && <span className="absolute -top-1 right-0 text-lg" aria-hidden="true">😢</span>}

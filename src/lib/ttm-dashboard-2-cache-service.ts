@@ -5,6 +5,8 @@ import type { UserRole } from '@/lib/auth-types';
 import { resolveAccessScope, type AccessScope } from '@/lib/epic-alert-service';
 import { getEpicAlertRowCacheMeta, queryDashboardEpicRows, rowInAccessScope } from '@/lib/epic-alert-row-cache-query-service';
 import { loadDashboardEpicRows } from '@/lib/ttm-dashboard-summary-service';
+import { hasViewGrants, type ViewGrants } from '@/lib/user-view-grants';
+import { resolveViewGrants } from '@/lib/user-view-grants-service';
 import {
   buildTtmDashboard2FilterOptions,
   summarizeTtmFunnel,
@@ -82,6 +84,50 @@ export function scopeFingerprint(scope: AccessScope): string {
   return createHash('sha256').update(canonical).digest('hex').slice(0, 40);
 }
 
+/**
+ * The scope TTM Dashboard 2 'Của tôi' reads for one viewer (owner 2026-12-10, REQ-20261210-02): the
+ * real data scope (resolveAccessScope) PLUS — only when that scope is EMPTY, i.e. a USER/ADMIN who is
+ * not PM/SM of any project — the viewer's "Quyền xem" (view grants) Epics. A viewer with ≥1 real
+ * project keeps the real scope: their funnel never widens to view grants. Anyone whose scope is
+ * everything (SUPERADMIN / SUPERVISOR) never gets view grants. This widens the funnel the screen
+ * shows; it does NOT change any user evaluation — scoring / TTM Index read their own scope and never
+ * this cache.
+ */
+export interface DashboardScope {
+  scope: AccessScope;
+  /** Non-null only when the real scope is empty and the viewer has "Quyền xem" grants to include. */
+  viewGrants: ViewGrants | null;
+}
+
+export async function resolveDashboardScope(userId: number, role: UserRole): Promise<DashboardScope> {
+  const scope = await resolveAccessScope(userId, role);
+  const emptyRealScope = scope.sourceProjectKeys !== null && scope.sourceProjectKeys.length === 0;
+  const viewGrants = emptyRealScope ? await resolveViewGrants(userId, role) : null;
+  return { scope, viewGrants };
+}
+
+/**
+ * Fingerprint of a dashboard scope — the cache key must change when the view grants change too. With no
+ * grants it is identical to scopeFingerprint(scope), so the pre-warmed entries (which never carry grants)
+ * stay cache HITs; a viewer with grants gets a distinct key that changes whenever their grants change.
+ */
+export function dashboardScopeFingerprint(dash: DashboardScope): string {
+  if (!dash.viewGrants) return scopeFingerprint(dash.scope);
+  const canonical = JSON.stringify({
+    components: [...dash.scope.projectComponents].map(([projectKey, components]) => [projectKey, [...components].sort()]).sort(),
+    projects: dash.scope.sourceProjectKeys === null ? null : [...dash.scope.sourceProjectKeys].sort(),
+    viewGrants: {
+      createdAfter: dash.viewGrants.createdAfter,
+      epicKeys: [...dash.viewGrants.epicKeys].sort(),
+      projects: [...dash.viewGrants.projects]
+        .map(([projectKey, components]) => [projectKey, [...components].sort()])
+        .sort(),
+      startAfter: dash.viewGrants.startAfter,
+    },
+  });
+  return createHash('sha256').update(canonical).digest('hex').slice(0, 40);
+}
+
 function buildPayload(rows: readonly TtmFunnelRow[], scope: AccessScope): CachedPayload {
   return { filterOptions: buildTtmDashboard2FilterOptions(rows, scope.projectComponents), summary: summarizeTtmFunnel(rows), version: PAYLOAD_VERSION };
 }
@@ -97,9 +143,20 @@ const UPSERT_SQL = `
     engine_mode = EXCLUDED.engine_mode, summary = EXCLUDED.summary, computed_at = EXCLUDED.computed_at
 `;
 
-/** The funnel rows of a viewer's scope, Cancelled included (the page filters them itself). */
+/**
+ * The funnel rows of a viewer's scope, Cancelled included (the page filters them itself). The scope is
+ * the dashboard scope — real scope plus, for a viewer with no real project, the "Quyền xem" Epics
+ * (REQ-20261210-02). When the row cache is absent it falls back to the real-scope live read (rare
+ * cold-start edge; a view-grant-only viewer then sees their real scope until the cache is built).
+ */
 export async function loadTtmDashboard2Rows(userId: number, role: UserRole): Promise<TtmFunnelRow[]> {
-  const { rows } = await loadDashboardEpicRows(userId, role, { includeCancelled: true });
+  const cacheMeta = await getEpicAlertRowCacheMeta();
+  if (!cacheMeta.hasCache) {
+    const { rows } = await loadDashboardEpicRows(userId, role, { includeCancelled: true });
+    return rows.map(toTtmFunnelRow);
+  }
+  const dash = await resolveDashboardScope(userId, role);
+  const rows = await queryDashboardEpicRows(dash.scope, { includeCancelled: true, viewGrants: dash.viewGrants });
   return rows.map(toTtmFunnelRow);
 }
 
@@ -140,8 +197,8 @@ export async function getTtmDashboard2Snapshot(userId: number, role: UserRole): 
     return { ...buildPayload(liveRows, liveScope), cache: { computedAt: null, scopeKey, status: 'LIVE' } };
   }
 
-  const scope = scopeKey === 'ALL' ? ALL_SCOPE : await resolveAccessScope(userId, role);
-  const fingerprint = scopeFingerprint(scope);
+  const dash: DashboardScope = scopeKey === 'ALL' ? { scope: ALL_SCOPE, viewGrants: null } : await resolveDashboardScope(userId, role);
+  const fingerprint = dashboardScopeFingerprint(dash);
   try {
     const cached = await pool.query<{ computedAt: string; summary: CachedPayload }>(
       `SELECT summary, computed_at::text AS "computedAt" FROM ttm_dashboard_2_cache
@@ -157,8 +214,8 @@ export async function getTtmDashboard2Snapshot(userId: number, role: UserRole): 
     console.error('TTM Dashboard 2 cache read failed:', error);
   }
 
-  const rows = (await queryDashboardEpicRows(scope, { includeCancelled: true })).map(toTtmFunnelRow);
-  const payload = buildPayload(rows, scope);
+  const rows = (await queryDashboardEpicRows(dash.scope, { includeCancelled: true, viewGrants: dash.viewGrants })).map(toTtmFunnelRow);
+  const payload = buildPayload(rows, dash.scope);
   const stored = await pool.query<{ computedAt: string }>(
     `${UPSERT_SQL} RETURNING computed_at::text AS "computedAt"`,
     [scopeKey, fingerprint, cacheMeta.computedAt, CACHE_ENGINE_MODE, JSON.stringify(payload)],
@@ -188,9 +245,15 @@ export async function refreshTtmDashboard2Caches(): Promise<number> {
   ]);
 
   const targets: { scope: AccessScope; scopeKey: string }[] = [{ scope: ALL_SCOPE, scopeKey: 'ALL' }];
-  // Sequential on purpose: hosted connection caps are low (see db.ts).
+  // Sequential on purpose: hosted connection caps are low (see db.ts). A viewer whose real scope is empty
+  // AND has "Quyền xem" grants (REQ-20261210-02) is NOT pre-warmed here: the row cache lacks the Epic
+  // created-date the grant date-limits need, so those scopes build on demand via the MISS path's SQL
+  // (buildViewGrantClause) instead. An empty-scope user without grants is pre-warmed with an empty entry.
   for (const user of userResult.rows) {
-    targets.push({ scope: await resolveAccessScope(user.id, user.role), scopeKey: ttmDashboard2ScopeKey(user.id, user.role) });
+    const scope = await resolveAccessScope(user.id, user.role);
+    const emptyRealScope = scope.sourceProjectKeys !== null && scope.sourceProjectKeys.length === 0;
+    if (emptyRealScope && hasViewGrants(await resolveViewGrants(user.id, user.role))) continue;
+    targets.push({ scope, scopeKey: ttmDashboard2ScopeKey(user.id, user.role) });
   }
 
   const client = await pool.connect();

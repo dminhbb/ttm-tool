@@ -9,8 +9,11 @@ import {
 } from './application/game-service';
 import { MemoryGameStore } from './infrastructure/memory-game-store';
 import { PgGameStore } from './infrastructure/pg-game-store';
-import { loadUserNames } from './infrastructure/user-names';
-import type { AvatarView, GameAction, GameDevCommand, GameFeedCommand, GameFeedResponse, GameStateResponse, GameZooResponse } from './contract';
+import { loadUserIdsByLogin, loadUserNames } from './infrastructure/user-names';
+import { listPairs, runPairCommand } from './application/pair-service';
+import type {
+  AvatarView, GameAction, GameDevCommand, GameFeedCommand, GameFeedResponse, GamePairCommand, GamePairsResponse, GameStateResponse, GameZooResponse,
+} from './contract';
 
 export { GameError } from './application/game-service';
 
@@ -62,6 +65,7 @@ function realVnToday(): IsoDate {
 }
 
 const CALENDAR_TTL_MS = 10 * 60 * 1000;
+const DAY_MS = 86_400_000;
 
 /** Read-only: TTM's holidays + make-up workdays, cached for 10 minutes. */
 async function calendar(): Promise<WorkCalendar> {
@@ -78,9 +82,11 @@ function deps(): GameDeps {
   return {
     store: store(),
     today: () => (dev ? addDays(realVnToday(), clock().offsetDays) : realVnToday()),
-    nowMs: () => Date.now(),
+    // Dev simulator only: the time moves with the simulated days, so time-based popups can be tried before their date.
+    nowMs: () => (dev ? Date.now() + clock().offsetDays * DAY_MS : Date.now()),
     calendar,
     userNames: loadUserNames,
+    userIdsByLogin: loadUserIdsByLogin,
     devTools: dev,
   };
 }
@@ -103,6 +109,14 @@ export function gameAvatars(userIds: number[]): Promise<AvatarView[]> {
 
 export function gameZoo(userId: number): Promise<GameZooResponse> {
   return getZoo(deps(), String(userId));
+}
+
+export function gamePairs(userId: number): Promise<GamePairsResponse> {
+  return listPairs(deps(), String(userId));
+}
+
+export function gamePairCommand(userId: number, cmd: GamePairCommand): Promise<GamePairsResponse> {
+  return runPairCommand(deps(), String(userId), cmd);
 }
 
 export function gameFeed(userId: number): Promise<GameFeedResponse> {

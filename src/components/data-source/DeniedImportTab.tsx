@@ -11,13 +11,15 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
-import { Pagination } from '@/components/ui/Pagination';
 import { TableSkeleton } from '@/components/ui/Skeleton';
 import { Table, TableContainer, TBody, TD, TH, THead, TR } from '@/components/ui/Table';
 import { TableAction } from '@/components/ui/TableAction';
 import { showToast } from '@/components/ui/Toast';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { parseEpicKeyList } from '@/lib/import-admission-rules';
+// Shared page-select pagination (‹ Trước / select / /total / Sau ›) — the same component used on the
+// Quản trị Epic screen (ttm-pagination / ttm-button / ttm-select / ttm-pagination-row).
+import '@/app/ttm-shared.css';
 
 /**
  * Tab "Từ chối import" (Quản trị nguồn dữ liệu, SUPERADMIN) — the Epics the import adapter keeps out
@@ -283,71 +285,88 @@ export function DeniedImportTab() {
     <div className="flex flex-col gap-6">
       {message && <Alert title={message.type === 'success' ? 'Thông báo' : 'Lỗi'} variant={message.type}>{message.text}</Alert>}
 
-      <Card>
-        <CardHeader>
-          <div>
-            <CardTitle>Rule tự động</CardTitle>
-            <p className="mt-1 text-xs text-fb-text-secondary">
-              Chỉ nhận Epic có Created ≥ ngày Created; Epic Released / MVP Done chỉ nhận khi Due Date ≥ ngày Due Date (Due trống thì xét R4G Date).
-              Epic vi phạm bị từ chối khi import và tự thêm vào danh sách bên dưới. Để trống ngày = tắt rule.
-            </p>
-          </div>
-        </CardHeader>
-        {/* .ui-field is width:100% — every field sits in a sized box so the whole row stays on one line. */}
-        <CardBody>
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="w-[170px] shrink-0">
-              <Input
-                label="Ngày Created >="
-                onChange={(event) => setSettings({ ...settings, createdBefore: event.target.value || null })}
-                type="date"
-                value={settings.createdBefore ?? ''}
-              />
-            </div>
-            <div className="w-[170px] shrink-0">
-              <Input
-                label="Ngày Due Date >="
-                onChange={(event) => setSettings({ ...settings, releasedDueBefore: event.target.value || null })}
-                type="date"
-                value={settings.releasedDueBefore ?? ''}
-              />
-            </div>
-            <Button variant="outline" disabled={isBusy} onClick={handleSaveSettings}>Lưu cấu hình</Button>
-            <Button variant="outline" disabled={isBusy} icon={<MagnifyingGlass className="size-4" />} onClick={handleScan}>Quét lại CSDL</Button>
-          </div>
-        </CardBody>
-      </Card>
+      {/* Các rule Từ chối import đang áp dụng — text nổi, không nằm trong panel (REQ-20261204-04). */}
+      <div className="text-sm leading-relaxed text-fb-text-secondary">
+        <p className="font-semibold text-fb-text-primary">Các rule Từ chối import đang áp dụng</p>
+        <ul className="mt-1 list-disc space-y-1 pl-5 text-[13px]">
+          <li>Epic có trong danh sách (<em>allow_import = FALSE</em>) luôn bị từ chối, kèm mọi Story/Subtask của nó.</li>
+          <li>Issue type cấp 1 không phải Epic (CTNB, YCPT…) → từ chối (<em>NOT_EPIC_TYPE</em>), <strong>trừ</strong> khi đó là dòng đổi type của một epic-key <strong>đã tồn tại trong hệ thống</strong> — trường hợp đó vẫn cập nhật dữ liệu + đặt <em>new_epic_type</em> (chỉ key CTNB/YCPT <strong>mới, chưa từng tồn tại</strong> mới bị từ chối).</li>
+          <li>Created trước ngày A → từ chối (CREATED_BEFORE).</li>
+          <li>Released / MVP Done với status-changed (hoặc Due, R4G) trước ngày B → từ chối (RELEASED_BEFORE), trừ khi CSDL chứng minh Epic không Released trên/ngay B.</li>
+          <li>Để trống ngày A/B = tắt rule tương ứng.</li>
+        </ul>
+      </div>
 
-      <Card>
-        <CardHeader>
-          <div>
-            <CardTitle>Thêm Epic vào danh sách từ chối import</CardTitle>
-            <p className="mt-1 text-xs text-fb-text-secondary">
-              Nhập Epic key cách nhau bởi dấu phẩy, khoảng trắng hoặc xuống dòng. Thêm Epic sẽ <strong>xóa vĩnh viễn</strong> dữ liệu của nó (Epic, Story, Subtask); cache không tự chạy lại.
-            </p>
-          </div>
-        </CardHeader>
-        <CardBody>
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="min-w-[280px] flex-1">
-              <FormField id={keysFieldId} label="Epic key">
-                <textarea
-                  className="ui-input form-control-compact resize-y font-mono placeholder:text-fb-text-placeholder"
-                  id={keysFieldId}
-                  onChange={(event) => setKeysInput(event.target.value)}
-                  placeholder="WM-27125, API-166546"
-                  rows={1}
-                  value={keysInput}
+      {/* Hai panel Rule tự động và Thêm Epic đặt cạnh nhau (grid 2 cột), chiều cao bằng nhau — h-full
+          trên Card + flex-1 trên CardBody để cả hai luôn kéo dài bằng chiều cao của hàng, kể cả khi
+          content không fill hết (cân đối UI, REQ-20261204-04). */}
+      <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
+        <Card className="h-full">
+          <CardHeader>
+            <div>
+              <CardTitle>Rule tự động</CardTitle>
+              <p className="mt-1 text-xs text-fb-text-secondary">
+                Chỉ nhận Epic có Created ≥ ngày Created; Epic Released / MVP Done chỉ nhận khi Due Date ≥ ngày Due Date (Due trống thì xét R4G Date).
+                Epic vi phạm bị từ chối khi import và tự thêm vào danh sách bên dưới. Để trống ngày = tắt rule.
+              </p>
+            </div>
+          </CardHeader>
+          {/* .ui-field is width:100% — every field sits in a sized box so the whole row stays on one line. */}
+          <CardBody className="flex-1">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="w-[170px] shrink-0">
+                <Input
+                  label="Ngày Created >="
+                  onChange={(event) => setSettings({ ...settings, createdBefore: event.target.value || null })}
+                  type="date"
+                  value={settings.createdBefore ?? ''}
                 />
-              </FormField>
+              </div>
+              <div className="w-[170px] shrink-0">
+                <Input
+                  label="Ngày Due Date >="
+                  onChange={(event) => setSettings({ ...settings, releasedDueBefore: event.target.value || null })}
+                  type="date"
+                  value={settings.releasedDueBefore ?? ''}
+                />
+              </div>
+              <Button variant="outline" disabled={isBusy} onClick={handleSaveSettings}>Lưu cấu hình</Button>
+              <Button variant="outline" disabled={isBusy} icon={<MagnifyingGlass className="size-4" />} onClick={handleScan}>Quét lại CSDL</Button>
             </div>
-            <div className="w-[300px] shrink-0">
-              <Input label="Lý do" onChange={(event) => setReasonInput(event.target.value)} value={reasonInput} />
+          </CardBody>
+        </Card>
+
+        <Card className="h-full">
+          <CardHeader>
+            <div>
+              <CardTitle>Thêm Epic vào danh sách từ chối import</CardTitle>
+              <p className="mt-1 text-xs text-fb-text-secondary">
+                Nhập Epic key cách nhau bởi dấu phẩy, khoảng trắng hoặc xuống dòng. Thêm Epic sẽ <strong>xóa vĩnh viễn</strong> dữ liệu của nó (Epic, Story, Subtask); cache không tự chạy lại.
+              </p>
             </div>
-            <Button variant="danger" disabled={isBusy || keysInput.trim() === ''} icon={<Prohibit className="size-4" />} onClick={handleAdd}>Thêm vào danh sách</Button>
-          </div>
-        </CardBody>
-      </Card>
+          </CardHeader>
+          <CardBody className="flex-1">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="min-w-[280px] flex-1">
+                <FormField id={keysFieldId} label="Epic key">
+                  <textarea
+                    className="ui-input form-control-compact resize-y font-mono placeholder:text-fb-text-placeholder"
+                    id={keysFieldId}
+                    onChange={(event) => setKeysInput(event.target.value)}
+                    placeholder="WM-27125, API-166546"
+                    rows={1}
+                    value={keysInput}
+                  />
+                </FormField>
+              </div>
+              <div className="w-[300px] shrink-0">
+                <Input label="Lý do" onChange={(event) => setReasonInput(event.target.value)} value={reasonInput} />
+              </div>
+              <Button variant="danger" disabled={isBusy || keysInput.trim() === ''} icon={<Prohibit className="size-4" />} onClick={handleAdd}>Thêm vào danh sách</Button>
+            </div>
+          </CardBody>
+        </Card>
+      </div>
 
       <Card>
         <CardHeader>
@@ -459,7 +478,22 @@ export function DeniedImportTab() {
         </CardBody>
         {!isLoading && filtered.length > PAGE_SIZE && (
           <CardFooter>
-            <Pagination currentPage={currentPage} itemLabel="Epic" onPageChange={setPage} pageSize={PAGE_SIZE} totalItems={filtered.length} />
+            {/* Shared page-select pagination (‹ Trước / select / /total / Sau ›) — same as Quản trị Epic. */}
+            <div className="ttm-pagination-row">
+              <div />
+              <nav className="ttm-pagination" aria-label="Phân trang">
+                <button type="button" className="ttm-button" disabled={currentPage <= 1} onClick={() => setPage((c) => Math.max(1, c - 1))}>‹ Trước</button>
+                <span className="ttm-pagination-label whitespace-nowrap">Trang</span>
+                <select className="ttm-select" aria-label="Chọn trang" value={currentPage} onChange={(event) => setPage(Number(event.target.value))}>
+                  {Array.from({ length: Math.ceil(filtered.length / PAGE_SIZE) }, (_, pageNumber) => pageNumber + 1).map((pageNumber) => (
+                    <option key={pageNumber} value={pageNumber}>{pageNumber}</option>
+                  ))}
+                </select>
+                <span className="ttm-pagination-label whitespace-nowrap select-none">/&nbsp;{Math.ceil(filtered.length / PAGE_SIZE)}</span>
+                <button type="button" className="ttm-button" disabled={currentPage >= Math.ceil(filtered.length / PAGE_SIZE)} onClick={() => setPage((c) => Math.min(Math.ceil(filtered.length / PAGE_SIZE), c + 1))}>Sau ›</button>
+              </nav>
+              <div />
+            </div>
           </CardFooter>
         )}
       </Card>

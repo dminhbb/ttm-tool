@@ -1,0 +1,119 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ttm-monitor
+  labels:
+    app: ttm-monitor
+spec:
+  # ⚠ GIỮ Ở 1 — KHÔNG scale lên trước khi sửa CAPTCHA.
+  # src/lib/captcha-service.ts lưu challenge trong một Map trong RAM của tiến trình: pod A phát mã,
+  # pod B kiểm tra → luôn sai. CAPTCHA bật từ lần đăng nhập sai thứ 3 và tài khoản bị khoá ở lần thứ 5
+  # (CAPTCHA_REQUIRED_AFTER_FAILURES / LOCK_AFTER_FAILURES trong src/lib/auth-service.ts), nên với
+  # nhiều replica một user gõ sai 3 lần sẽ không bao giờ qua được CAPTCHA và bị khoá.
+  # Muốn chạy nhiều replica: hoặc bật sticky session ở Route (annotation bên dưới, chỉ che được phần
+  # nào), hoặc chuyển challenge xuống CSDL/cookie có HMAC.
+  # Mọi state khác đã nằm ở CSDL nên an toàn: session (auth_sessions), đếm login sai (users),
+  # lease dựng cache (daily_cache_runs PK + derived_cache_refresh_lock + pg_advisory_xact_lock).
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app: ttm-monitor
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: ttm-monitor
+    spec:
+      # Credential để pull image từ registry nội bộ. Thiếu nó pod báo ImagePullBackOff dù CI đã đẩy
+      # image lên registry thành công — và log pod KHÔNG nói gì về quyền, nên rất dễ mất thời gian
+      # soi sai chỗ. Tạo một lần cho mỗi project:
+      #
+      #   oc create secret docker-registry harbor-pull \
+      #     --docker-server=harbor.mbbank.com.vn \
+      #     --docker-username='<user>' --docker-password='<pass>'
+      #
+      # Nếu registry cho pull vô danh (hoặc project đã link sẵn pull secret vào ServiceAccount
+      # `default`) thì xoá 2 dòng imagePullSecrets này đi. Để lại mà secret không tồn tại thì
+      # kubelet chỉ ghi warning rồi thử pull không kèm credential, không làm pod fail thêm.
+      imagePullSecrets:
+        - name: harbor-pull
+      # Việc dựng lại cache chạy trong after() của Next (ngay sau response, ~10–20s) chứ không phải
+      # qua scheduler — xem src/lib/daily-cache-service.ts. SIGTERM giữa lúc đó để lại
+      # daily_cache_runs ở trạng thái RUNNING và phải chờ 10 phút mới có lần thử lại, nên cho pod
+      # thời gian tắt đủ dài.
+      terminationGracePeriodSeconds: 90
+      containers:
+        - name: ttm-monitor
+          # TODO: thay bằng image thật trong registry nội bộ (GitLab CI đẩy lên — xem .gitlab-ci.yml).
+          image: harbor.mbbank.com.vn/qlda/ttm-monitor:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: ttm-monitor-config
+            - secretRef:
+                name: ttm-monitor-secret
+          # Liveness để ở TCP: /api/system/status có query CSDL, nếu dùng cho liveness thì CSDL chập
+          # một nhịp là pod bị restart oan.
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # Readiness dùng endpoint status (public, không cần session) — pod chỉ nhận traffic khi
+          # thực sự nối được CSDL.
+          readinessProbe:
+            httpGet:
+              path: /api/system/status
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 10
+            failureThreshold: 3
+          startupProbe:
+            httpGet:
+              path: /api/system/status
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 18
+          resources:
+            requests:
+              cpu: 200m
+              memory: 768Mi
+            limits:
+              # Memory cao vì Import/Phục hồi CSDL xử lý file SQL tới 50MB hoàn toàn trong heap
+              # (MAX_UPLOAD_BYTES ở src/app/api/admin/db-backup/import/route.ts, MAX_IMPORT_STATEMENTS
+              # ở src/lib/db-backup-service.ts), cộng companyRowsMemo giữ toàn bộ Epic row trong RAM
+              # (src/lib/ttm-dashboard-2-cache-service.ts). Hạ thấp hơn dễ bị OOMKill khi phục hồi.
+              cpu: "2"
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+            # Ứng dụng KHÔNG ghi file lúc chạy (đã soát: không writeFile/mkdir/tmp nào trong src/),
+            # mọi upload xử lý trong RAM rồi ghi xuống CSDL → bật được read-only rootfs.
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            # Next standalone không ghi gì lúc chạy, nhưng vẫn cấp /tmp ghi được để thư viện bên thứ ba
+            # (và Node khi dump lỗi) không chết vì rootfs read-only.
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

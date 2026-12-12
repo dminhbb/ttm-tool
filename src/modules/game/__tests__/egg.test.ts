@@ -4,7 +4,7 @@ import { grantBuff } from '../domain/buffs';
 import { DEFAULT_CONFIG } from '../domain/config';
 import { addActivity, catchUp, closeDay, startEgg, type EngineContext } from '../domain/engine';
 import type { PlayerState } from '../domain/types';
-import { MON, ctx, day, newPlayer, playDay, skipDay, unwrap } from './helpers';
+import { MON, ctx, day, makePet, newPlayer, playDay, skipDay, unwrap, withPets } from './helpers';
 
 const forcedPig: EngineContext = { ...ctx, forcedHatch: { species: 'pig', variant: 'hong' } };
 
@@ -13,11 +13,12 @@ function withEgg(date = MON): PlayerState {
 }
 
 describe('incubation (EG-01..EG-06)', () => {
-  it('AC-04: hatches during the session that completes the 5th valid day, and the pet becomes the avatar', () => {
+  it('AC-04: hatches during the session that completes the 3rd valid day, and the pet becomes the avatar', () => {
+    assert.equal(DEFAULT_CONFIG.hatchDays, 3);
     let s = withEgg();
-    for (let i = 0; i < 4; i += 1) s = playDay(s, day(i), 15).state;
-    assert.equal(s.egg?.validDays, 4);
-    const live = unwrap(addActivity(catchUp(s, day(4), ctx).state, day(4), 10 * 60, ctx));
+    for (let i = 0; i < 2; i += 1) s = playDay(s, day(i), 15).state;
+    assert.equal(s.egg?.validDays, 2);
+    const live = unwrap(addActivity(catchUp(s, day(2), ctx).state, day(2), 10 * 60, ctx));
     const hatch = live.events.find((e) => e.type === 'hatch');
     assert.ok(hatch, 'hatches immediately, not at midnight');
     assert.equal(live.state.egg, null);
@@ -34,24 +35,23 @@ describe('incubation (EG-01..EG-06)', () => {
 
   it('AC-03: a missed working day spoils the egg and adds a rotten egg; a new egg can start at once', () => {
     let s = withEgg();
-    for (let i = 0; i < 3; i += 1) s = playDay(s, day(i), 10).state;
-    const r = skipDay(s, day(3));
+    for (let i = 0; i < 2; i += 1) s = playDay(s, day(i), 10).state;
+    const r = skipDay(s, day(2));
     assert.equal(r.state.egg?.status, 'spoiled');
     assert.equal(r.state.rottenEggs, 1);
     assert.ok(r.events.some((e) => e.type === 'egg_spoiled'));
-    const fresh = unwrap(startEgg(r.state, day(4), ctx)).state;
+    const fresh = unwrap(startEgg(r.state, day(3), ctx)).state;
     assert.equal(fresh.egg?.status, 'incubating');
     assert.equal(fresh.egg?.validDays, 0);
   });
 
   it('AC-12: weekends do not spoil the egg', () => {
-    let s = withEgg(day(3));
-    s = playDay(s, day(3), 10).state; // Thu
+    let s = withEgg(day(4));
     s = playDay(s, day(4), 10).state; // Fri
     s = catchUp(s, day(7), ctx).state; // Sat, Sun untouched
     s = playDay(s, day(7), 10).state; // Mon
     assert.equal(s.egg?.status, 'incubating');
-    assert.equal(s.egg?.validDays, 3);
+    assert.equal(s.egg?.validDays, 2);
   });
 
   it('holidays do not spoil the egg', () => {
@@ -65,25 +65,41 @@ describe('incubation (EG-01..EG-06)', () => {
     let s = withEgg();
     s.buffs = grantBuff([], 'shield', MON, DEFAULT_CONFIG).buffs;
     s = playDay(s, day(0), 10).state;
-    s = playDay(s, day(1), 10).state;
-    const r = skipDay(s, day(2));
+    const r = skipDay(s, day(1));
     assert.equal(r.state.egg?.status, 'incubating');
-    assert.equal(r.state.egg?.validDays, 2);
+    assert.equal(r.state.egg?.validDays, 1);
     assert.equal(r.state.buffs.length, 0);
-    const second = skipDay(r.state, day(3));
+    const second = skipDay(r.state, day(2));
     assert.equal(second.state.egg?.status, 'spoiled');
   });
 
-  it('AC-06: cannot start an egg with 3 slots used, away pets included', () => {
-    const s = newPlayer();
-    const pet = (id: string, status: 'healthy' | 'away') => ({
-      id, seq: 1, species: 'pig' as const, variant: 'hong', name: 'x', meals: 0, maxLevel: 1, status,
-      hasRunAway: status === 'away', away: null, foodDate: null, lastFedDate: null, hatchedOn: MON, diedOn: null, workdaysOwned: 0,
-    });
-    s.pets = [pet('a', 'healthy'), pet('b', 'healthy'), pet('c', 'away')];
+  it('AC-06: cannot start an egg when the collection holds 5 pets, frozen and Lv5 pets included', () => {
+    const s = withPets(
+      makePet('a', 1, { status: 'frozen', level: 3 }), makePet('b', 2, { status: 'frozen', level: 4 }),
+      makePet('c', 3, { level: 5 }), makePet('d', 4, { level: 5 }), makePet('e', 5, { status: 'frozen', level: 3 }),
+    );
     const r = startEgg(s, MON, ctx);
     assert.equal(r.ok, false);
-    if (!r.ok) assert.match(r.error, /3 slot/);
+    if (!r.ok) assert.match(r.error, /đủ 5 pet/);
+  });
+
+  it('AC-26: cannot start an egg while raising a pet below Lv3', () => {
+    const r = startEgg(withPets(makePet('a', 1, { level: 2 })), MON, ctx);
+    assert.equal(r.ok, false);
+    if (!r.ok) assert.match(r.error, /Lv3 rồi đóng băng/);
+  });
+
+  it('AC-06c: a Lv3+ pet must be frozen first; an away pet blocks too', () => {
+    const r = startEgg(withPets(makePet('a', 1, { level: 3 })), MON, ctx);
+    assert.equal(r.ok, false);
+    if (!r.ok) assert.match(r.error, /Đóng băng bé/);
+    const away = startEgg(withPets(makePet('a', 1, { level: 4, status: 'away' })), MON, ctx);
+    assert.equal(away.ok, false);
+  });
+
+  it('AC-06d: an egg can start once every pet is frozen or at Lv5', () => {
+    const s = withPets(makePet('a', 1, { status: 'frozen', level: 3 }), makePet('b', 2, { level: 5 }));
+    assert.equal(unwrap(startEgg(s, MON, ctx)).state.egg?.status, 'incubating');
   });
 
   it('cannot incubate two eggs at once', () => {
@@ -93,7 +109,7 @@ describe('incubation (EG-01..EG-06)', () => {
   it('applies a forced result (demo) and logs the odds used', () => {
     let s = withEgg();
     let events: ReturnType<typeof playDay>['events'] = [];
-    for (let i = 0; i < 5; i += 1) {
+    for (let i = 0; i < 3; i += 1) {
       const r = playDay(s, day(i), 10, forcedPig);
       s = r.state;
       events = events.concat(r.events);

@@ -1,5 +1,6 @@
 import type {
-  AvatarView, GameAction, GameDevCommand, GameFeedCommand, GameFeedResponse, GameStateResponse, GameZooResponse,
+  AvatarView, GameAction, GameDevCommand, GameFeedCommand, GameFeedResponse, GamePairCommand, GamePairsResponse, GameStateResponse,
+  GameZooResponse,
 } from '@/modules/game/contract';
 
 /** Result of a /api/game call: data, "game is off" (404, 401, 403), or a message to show. */
@@ -25,6 +26,8 @@ export const gameApi = {
   dev: (c: GameDevCommand) => call<GameStateResponse>('/api/game/dev', post(c)),
   avatars: (ids: number[]) => call<{ avatars: AvatarView[] }>(`/api/game/avatars?ids=${ids.join(',')}`),
   zoo: () => call<GameZooResponse>('/api/game/zoo'),
+  pairs: () => call<GamePairsResponse>('/api/game/pairs'),
+  pairCommand: (c: GamePairCommand) => call<GamePairsResponse>('/api/game/pairs', post(c)),
   feed: () => call<GameFeedResponse>('/api/game/feed'),
   updateFeed: (c: GameFeedCommand) => call<GameFeedResponse>('/api/game/feed', post(c)),
 };

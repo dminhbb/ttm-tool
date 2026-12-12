@@ -6,53 +6,35 @@
 import { heartbeatCredit } from '../domain/activity';
 import { resolveAvatar } from '../domain/avatar';
 import { isWorkday, type WorkCalendar } from '../domain/calendar';
-import { DEFAULT_CONFIG, maxLevel, type GameConfig } from '../domain/config';
 import { addDays, type IsoDate } from '../domain/dates';
 import {
-  activityOn, addActivity, catchUp, clearEgg, createPlayer, currentLoginStreak, drawTarot, equipPet, feedPet, isHome, levelFor,
-  markIntroSeen, recordLogin, renamePet, setUseOriginalAvatar, shouldShowIntro, startEgg, useMeat, type EngineContext,
+  activityOn, addActivity, canBeAvatar, catchUp, clearEgg, createPlayer, currentLoginStreak, drawTarot, eggBlockReason, equipPet,
+  feedPet, freezePet, markIntroSeen, raisingPet, recordLogin, renamePet, setUseOriginalAvatar, shouldShowIntro, startEgg,
+  unfreezePet, upgradeLegacyState, useMeat, type EngineContext,
 } from '../domain/engine';
 import {
-  DEFAULT_FEED_PREFS, PUBLIC_FEED_TYPES, eventToFeedDraft, unreadCount, visibleFeed, type FeedPrefs,
+  DEFAULT_FEED_PREFS, PUBLIC_FEED_TYPES, unreadCount, visibleFeed, type FeedPrefs,
 } from '../domain/feed';
+import {
+  attachNoelItem, currentNoelStreak, drawNoel, isNoelOpen, markNoelPopupSeen, noelOf, shouldShowNoelPopup, type ForcedNoelDraw,
+} from '../domain/noel';
+import { claimOwnerGifts } from '../domain/owner-gifts';
+import { openPairOf, partnerOf, type PairRecord } from '../domain/pairing';
 import { createRng, shuffledIndexes } from '../domain/rng';
-import { displayName } from '../domain/species';
 import { TAROT_CARDS } from '../domain/tarot';
 import type { ActionResult, GameEvent, PetSnapshot, PlayerState } from '../domain/types';
 import type {
   AvatarView, GameAction, GameDevCommand, GameFeedCommand, GameFeedResponse, GameStateResponse, GameUiEvent, GameZooResponse,
 } from '../contract';
-import type { FeedDraft, GameStore, PlayerRecord, RngLogDraft } from './game-store';
+import { GameError, cfg, context, forcedNoelDrawsFor, ownerGiftsFor, publish, type GameDeps } from './game-support';
+import type { PlayerRecord } from './game-store';
+import { processDuePairs } from './pair-service';
 
-export interface GameDeps {
-  store: GameStore;
-  config?: GameConfig;
-  today: () => IsoDate;
-  nowMs: () => number;
-  calendar: () => Promise<WorkCalendar>;
-  /** Display names of users (from `users.full_name`). */
-  userNames: (ids: number[]) => Promise<Map<number, string>>;
-  devTools: boolean;
-}
-
-export class GameError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'GameError';
-  }
-}
+export { GameError, type GameDeps };
 
 type Action = (state: PlayerState, today: IsoDate, ctx: EngineContext) => ActionResult;
 
 const FEED_LIMIT = 120;
-
-function cfg(deps: GameDeps): GameConfig {
-  return deps.config ?? DEFAULT_CONFIG;
-}
-
-async function context(deps: GameDeps): Promise<EngineContext> {
-  return { config: cfg(deps), calendar: await deps.calendar() };
-}
 
 function petView(p: PetSnapshot) {
   return { id: p.id, name: p.name, species: p.species, variant: p.variant, level: p.level };
@@ -72,31 +54,20 @@ export function toUiEvents(events: GameEvent[]): GameUiEvent[] {
       case 'pet_hungry': out.push({ type: 'pet_hungry', pet: petView(e.pet) }); break;
       case 'pet_away': out.push({ type: 'pet_away', pet: petView(e.pet) }); break;
       case 'pet_returned': out.push({ type: 'pet_returned', pet: petView(e.pet) }); break;
+      case 'pet_frozen': out.push({ type: 'pet_frozen', pet: petView(e.pet) }); break;
+      case 'pet_unfrozen': out.push({ type: 'pet_unfrozen', pet: petView(e.pet) }); break;
       case 'pet_dead': out.push({ type: 'pet_dead', pet: petView(e.pet), reason: e.reason }); break;
       case 'tarot_ticket': if (!e.wasted) out.push({ type: 'tarot_ticket' }); break;
       case 'buff_expired': out.push({ type: 'buff_expired', buff: e.buff }); break;
+      case 'noel_ticket': if (!e.wasted) out.push({ type: 'noel_ticket' }); break;
+      case 'noel_drawn': out.push({ type: 'noel_drawn', item: e.item, outcome: e.outcome }); break;
+      case 'noel_expired': out.push({ type: 'noel_expired' }); break;
+      case 'pet_born': out.push({ type: 'pet_born', pet: petView(e.pet), gifted: e.gifted }); break;
+      case 'pair_birth_skipped': out.push({ type: 'pair_birth_skipped' }); break;
       default: break;
     }
   }
   return out;
-}
-
-/** Feed rows and RNG log rows produced by a player's events. */
-async function publish(deps: GameDeps, userId: string, events: GameEvent[]): Promise<void> {
-  const drafts: FeedDraft[] = [];
-  const rng: RngLogDraft[] = [];
-  for (const e of events) {
-    const d = eventToFeedDraft(e, maxLevel(cfg(deps)));
-    if (d) drafts.push({ ...d, actorId: userId });
-    if (e.type === 'hatch') {
-      rng.push({
-        userId, date: e.date, odds: e.odds, roll: e.roll, variantRoll: e.variantRoll,
-        result: `${e.pet.species}:${e.pet.variant} (${displayName(e.pet.species, e.pet.variant)})`, clover: e.clover, forced: e.forced,
-      });
-    }
-  }
-  if (drafts.length) await deps.store.appendFeed(drafts);
-  if (rng.length) await deps.store.appendRngLog(rng);
 }
 
 interface Mutation {
@@ -115,7 +86,7 @@ async function mutate(
   const today = deps.today();
   const outcome = await deps.store.mutatePlayer<Mutation>(userId, (current) => {
     const base: PlayerRecord = current ?? { state: createPlayer(userId, today), lastHeartbeatAt: null };
-    const caught = catchUp(base.state, today, ctx);
+    const caught = catchUp(upgradeLegacyState(base.state), today, ctx);
     const record: PlayerRecord = { ...base, state: caught.state };
     const { record: next, result } = step(record, today, ctx);
     if (result && !result.ok) return { record, result: { record, events: caught.events, error: result.error } };
@@ -129,11 +100,13 @@ async function mutate(
   return outcome;
 }
 
-async function stateResponse(deps: GameDeps, userId: string, m: Mutation): Promise<GameStateResponse> {
+async function stateResponse(deps: GameDeps, userId: string, m: Mutation, openPairs?: PairRecord[]): Promise<GameStateResponse> {
   const ctx = await context(deps);
   const today = deps.today();
   const s = m.record.state;
   const act = activityOn(s, today);
+  const noel = noelOf(s);
+  const pairs = openPairs ?? await deps.store.listOpenPairs();
   const prefs = (await deps.store.getPrefs(userId)) ?? DEFAULT_FEED_PREFS;
   const feed = await deps.store.listFeedFor(userId, addDays(today, -cfg(deps).feedRetentionDays), FEED_LIMIT);
   return {
@@ -158,6 +131,19 @@ async function stateResponse(deps: GameDeps, userId: string, m: Mutation): Promi
       collection: s.collection,
     },
     showIntro: shouldShowIntro(s, deps.nowMs(), ctx.config),
+    showNoelPopup: shouldShowNoelPopup(s, deps.nowMs(), today, ctx.config, shouldShowIntro(s, deps.nowMs(), ctx.config)),
+    noel: {
+      open: isNoelOpen(today, ctx.config),
+      startOn: ctx.config.noel.startOn,
+      endOn: ctx.config.noel.endOn,
+      // A streak whose last login is older than the previous working day is broken, like the Tarot streak.
+      streak: currentNoelStreak(s, today, ctx.calendar),
+      streakDays: ctx.config.noel.streakDays,
+      ticket: noel.ticket,
+      prize: noel.prize,
+      draws: noel.draws.slice(0, 10),
+    },
+    incomingPairRequests: pairs.filter((p) => p.status === 'pending' && p.targetId === userId).length,
     events: toUiEvents(m.events),
     devTools: deps.devTools,
   };
@@ -170,8 +156,16 @@ const actionStep = (action: Action) => (record: PlayerRecord, today: IsoDate, ct
 
 /** GET /api/game/state: opening TTM counts as a login for the day (Tarot streak, phase 2). */
 export async function getGameState(deps: GameDeps, userId: string): Promise<GameStateResponse> {
-  const m = await mutate(deps, userId, actionStep((s, d, c) => recordLogin(s, d, c)));
-  return stateResponse(deps, userId, m);
+  const pairs = await processDuePairs(deps);
+  const gifts = await ownerGiftsFor(deps, userId);
+  const m = await mutate(deps, userId, actionStep((s, d, c) => {
+    const login = recordLogin(s, d, c);
+    if (!login.ok || gifts.length === 0) return login;
+    // Owner gifts (REQ-20261210-02) are given at login, after the welcome Noel ticket.
+    const gifted = claimOwnerGifts(login.state, gifts, d, deps.nowMs(), c);
+    return gifted.ok ? { ok: true, state: gifted.state, events: [...login.events, ...gifted.events] } : login;
+  }));
+  return stateResponse(deps, userId, m, pairs);
 }
 
 export interface HeartbeatInput {
@@ -184,6 +178,7 @@ export interface HeartbeatInput {
 export async function recordHeartbeat(deps: GameDeps, userId: string, input: HeartbeatInput): Promise<GameStateResponse> {
   const now = deps.nowMs();
   const config = cfg(deps);
+  const pairs = await processDuePairs(deps);
   const m = await mutate(deps, userId, (record, today, ctx) => {
     const credit = heartbeatCredit({
       elapsedMs: record.lastHeartbeatAt === null ? config.heartbeatSeconds * 1000 : now - record.lastHeartbeatAt,
@@ -193,10 +188,10 @@ export async function recordHeartbeat(deps: GameDeps, userId: string, input: Hea
     if (credit <= 0) return { record, result: recordLogin(record.state, today, ctx) };
     return { record: { ...record, lastHeartbeatAt: now }, result: addActivity(record.state, today, credit, ctx) };
   });
-  return stateResponse(deps, userId, m);
+  return stateResponse(deps, userId, m, pairs);
 }
 
-function actionFor(a: GameAction): Action {
+function actionFor(a: GameAction, forcedNoel: readonly ForcedNoelDraw[] = []): Action {
   switch (a.action) {
     case 'startEgg': return (s, d, c) => startEgg(s, d, c);
     case 'restartEgg': return (s, d, c) => {
@@ -209,7 +204,12 @@ function actionFor(a: GameAction): Action {
     case 'useOriginalAvatar': return (s) => setUseOriginalAvatar(s, a.value);
     case 'drawTarot': return (s, d, c) => drawTarot(s, a.position, a.topic, d, c);
     case 'useMeat': return (s, d, c) => useMeat(s, a.petId, d, c);
+    case 'freeze': return (s, d, c) => freezePet(s, a.petId, d, c);
+    case 'unfreeze': return (s, d, c) => unfreezePet(s, a.petId, d, c);
     case 'dismissIntro': return (s, d) => markIntroSeen(s, d);
+    case 'drawNoel': return (s, d, c) => drawNoel(s, d, c, forcedNoel);
+    case 'attachNoel': return (s, d, c) => attachNoelItem(s, a.petId, d, c);
+    case 'dismissNoelPopup': return (s, d) => markNoelPopupSeen(s, d);
     default: {
       const never: never = a;
       throw new GameError(`Thao tác không hợp lệ: ${JSON.stringify(never)}`);
@@ -219,7 +219,8 @@ function actionFor(a: GameAction): Action {
 
 /** POST /api/game/actions. Throws GameError with a Vietnamese message when a rule refuses it. */
 export async function runGameAction(deps: GameDeps, userId: string, action: GameAction): Promise<GameStateResponse> {
-  const m = await mutate(deps, userId, actionStep(actionFor(action)));
+  const forced = action.action === 'drawNoel' ? await forcedNoelDrawsFor(deps, userId) : [];
+  const m = await mutate(deps, userId, actionStep(actionFor(action, forced)));
   if (m.error) throw new GameError(m.error);
   return stateResponse(deps, userId, m);
 }
@@ -231,7 +232,7 @@ export async function getAvatars(deps: GameDeps, userIds: number[]): Promise<Ava
   const states = await deps.store.getPlayers(userIds.map(String));
   return userIds.map((userId) => {
     const stored = states.get(String(userId));
-    const view = resolveAvatar(stored ? catchUp(stored, today, ctx).state : undefined, ctx.config);
+    const view = resolveAvatar(stored ? catchUp(upgradeLegacyState(stored), today, ctx).state : undefined, ctx.config);
     if (view.kind === 'original') return { userId, kind: 'original', away: view.away };
     return {
       userId, kind: 'pet', species: view.pet.species, variant: view.pet.variant, level: view.level, mood: view.mood,
@@ -242,20 +243,35 @@ export async function getAvatars(deps: GameDeps, userIds: number[]): Promise<Ava
 
 const ZOO_PLAYERS = 300;
 
-/** GET /api/game/zoo: pets at home of the most recently active players (away and dead pets stay off the lawn). */
+/** GET /api/game/zoo: pets at home or frozen of the most recently active players (away and dead pets stay off the lawn). */
 export async function getZoo(deps: GameDeps, viewerId: string): Promise<GameZooResponse> {
   const ctx = await context(deps);
   const today = deps.today();
+  const open = await processDuePairs(deps);
   const states = await deps.store.listPlayers(ZOO_PLAYERS);
   const names = await deps.userNames([...states.keys()].map(Number));
+  // A pair's partner may be outside the most recent players: load them too, to know whether they own the sleigh.
+  const partnerIds = [...new Set(open.filter((p) => p.status === 'active').flatMap((p) => [p.requesterId, p.targetId]))].filter((id) => !states.has(id));
+  const extra = partnerIds.length > 0 ? await deps.store.getPlayers(partnerIds) : new Map<string, PlayerState>();
+  const current = new Map<string, PlayerState>();
+  for (const [id, stored] of [...states, ...extra]) current.set(id, catchUp(upgradeLegacyState(stored), today, ctx).state);
   const residents: GameZooResponse['residents'] = [];
-  for (const [id, stored] of states) {
-    const s = catchUp(stored, today, ctx).state;
-    for (const pet of s.pets.filter(isHome).sort((a, b) => a.seq - b.seq)) {
+  for (const id of states.keys()) {
+    const s = current.get(id) as PlayerState;
+    for (const pet of s.pets.filter(canBeAvatar).sort((a, b) => a.seq - b.seq)) {
+      const pair = openPairOf(open, id, pet.id);
+      const partner = pair?.status === 'active' ? partnerOf(pair, id) : null;
+      const partnerPet = partner ? current.get(partner.userId)?.pets.find((p) => p.id === partner.petId) ?? null : null;
+      const together = pair !== null && partnerPet !== null;
       residents.push({
-        petId: pet.id, name: pet.name, species: pet.species, variant: pet.variant, level: levelFor(pet.meals, ctx.config),
-        mood: pet.status === 'hungry' ? 'hungry' : 'happy', ownerId: Number(id),
+        petId: pet.id, name: pet.name, species: pet.species, variant: pet.variant, level: pet.level,
+        mood: pet.status === 'hungry' ? 'hungry' : 'happy', frozen: pet.status === 'frozen', ownerId: Number(id),
         ownerName: id === viewerId ? 'Bạn' : names.get(Number(id)) ?? 'Đồng nghiệp', mine: id === viewerId,
+        noelItems: pet.noelItems ?? [],
+        pairId: together ? pair.id : null,
+        partnerPetId: together && partner ? partner.petId : null,
+        rideSleigh: (pet.noelItems ?? []).includes('sleigh') || (partnerPet?.noelItems ?? []).includes('sleigh'),
+        pairBusy: pair !== null,
       });
     }
   }
@@ -334,6 +350,17 @@ export async function runDevCommand(deps: GameDeps, clock: DevClock, realToday: 
     return getGameState(deps, userId);
   }
   const config = cfg(deps);
+  if (cmd.op === 'noelTicket') {
+    const m = await mutate(deps, userId, (record, today) => {
+      const noel = noelOf(record.state);
+      if (noel.ticket) return { record, result: { ok: false, error: 'Bạn đang có lượt quay quà Noel rồi.' } };
+      const s = structuredClone(record.state);
+      s.noel = { ...noel, ticket: { grantedOn: today }, ticketsGranted: noel.ticketsGranted + 1, streak: 0 };
+      return { record: { ...record, state: s }, result: { ok: true, state: s, events: [{ type: 'noel_ticket', date: today, wasted: false }] } };
+    });
+    if (m.error) throw new GameError(m.error);
+    return stateResponse(deps, userId, m);
+  }
   if (cmd.op === 'tarotTicket') {
     const m = await mutate(deps, userId, (record, today) => {
       if (record.state.ticket) return { record, result: { ok: false, error: 'Bạn đang có lượt bói rồi.' } };
@@ -346,14 +373,33 @@ export async function runDevCommand(deps: GameDeps, clock: DevClock, realToday: 
     if (m.error) throw new GameError(m.error);
     return stateResponse(deps, userId, m);
   }
-  // almostHatch: egg at hatchDays-1, credited yesterday, today logged in with < 10 minutes.
+  if (cmd.op === 'almostLevel3') {
+    // The raised pet is one fed day away from the freeze level; today logged in with < validMinutes.
+    const m = await mutate(deps, userId, (record, today) => {
+      const s = structuredClone(record.state);
+      const pet = raisingPet(s, config);
+      if (!pet || pet.status === 'away') return { record, result: { ok: false, error: 'Chưa có pet đang nuôi ở nhà. Hãy ấp trứng trước.' } };
+      pet.status = 'healthy';
+      pet.level = config.freezeMinLevel - 1;
+      pet.streakDays = config.levelUpDays[pet.level - 1] - 1;
+      pet.foodDate = null;
+      pet.lastFedDate = null;
+      const act = activityOn(s, today);
+      s.activity[today] = { loggedIn: true, activeSeconds: Math.min(act.activeSeconds, Math.floor((config.validMinutes * 60) / 2)) };
+      return { record: { ...record, state: s }, result: { ok: true, state: s, events: [] } };
+    });
+    if (m.error) throw new GameError(m.error);
+    return stateResponse(deps, userId, m);
+  }
+  // almostHatch: egg at hatchDays-1, credited yesterday, today logged in with < validMinutes.
   const m = await mutate(deps, userId, (record, today) => {
     const s = structuredClone(record.state);
-    if (s.pets.length >= config.maxPets) return { record, result: { ok: false, error: 'Chuồng đã đủ slot, không tạo được trứng sắp nở.' } };
+    const blocked = eggBlockReason({ ...s, egg: null }, config);
+    if (blocked) return { record, result: { ok: false, error: blocked } };
     s.eggsStarted += 1;
     s.egg = { id: `${userId}-egg${s.eggsStarted}`, status: 'incubating', startedOn: addDays(today, -7), validDays: config.hatchDays - 1, lastCreditedDate: addDays(today, -1) };
     const act = activityOn(s, today);
-    s.activity[today] = { loggedIn: true, activeSeconds: Math.min(act.activeSeconds, 5 * 60) };
+    s.activity[today] = { loggedIn: true, activeSeconds: Math.min(act.activeSeconds, Math.floor((config.validMinutes * 60) / 2)) };
     return { record: { ...record, state: s }, result: { ok: true, state: s, events: [] } };
   });
   if (m.error) throw new GameError(m.error);

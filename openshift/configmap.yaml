@@ -1,0 +1,41 @@
+# Cấu hình KHÔNG bí mật của TTM Monitor trên OCP UAT.
+# Thông tin bí mật (mật khẩu CSDL, IMPORT_API_TOKEN) nằm ở secret.yaml — không để ở đây.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ttm-monitor-config
+  labels:
+    app: ttm-monitor
+data:
+  # src/lib/db.ts: 'local' = profile đọc PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE (hoặc
+  # DATABASE_URL_LOCAL). Trước đây UAT/prod trên Vercel dùng 'supabase'; ở MB là Postgres nội bộ
+  # nên luôn là 'local'. Giá trị lạ/rỗng cũng rơi về 'local'.
+  DB_CONNECTION: "local"
+
+  PGHOST: "10.215.111.24"
+  PGPORT: "5432"
+  # Database thật của TTM Monitor trên 10.215.111.24 là "pms" (đã kiểm tra 2026-11-11: server không
+  # có database "ttm_tool"). Sai tên ở đây → pod không nối được DB → đăng nhập báo lỗi.
+  PGDATABASE: "pms"
+
+  NODE_ENV: "production"
+  # server.js của Next standalone đọc 2 biến này. 8080 vì pod OCP chạy UID tuỳ ý, không bind được <1024.
+  PORT: "8080"
+  HOSTNAME: "0.0.0.0"
+  NEXT_TELEMETRY_DISABLED: "1"
+
+  # Engine hiển thị của Epic Scoring Service: 'legacy' | 'scoring'.
+  # Bỏ trống (xoá dòng này) để đi theo giá trị lưu trong CSDL (bảng scoring_engine_settings, bật ở
+  # Quản trị nguồn dữ liệu → Đối chiếu Scoring Service). Chỉ đổi những gì server NÀY hiển thị;
+  # cache dùng chung luôn ghi theo giá trị trong CSDL. Xem src/lib/scoring-mode-service.ts.
+  # SCORING_ENGINE_MODE: "scoring"
+
+  # Múi giờ: src/lib/scoring-context-service.ts tự chốt "hôm nay" theo Asia/Ho_Chi_Minh bằng
+  # Intl.DateTimeFormat nên không phụ thuộc TZ của container, nhưng đặt cho log/`CURRENT_TIMESTAMP`
+  # phía Node khớp với nghiệp vụ.
+  TZ: "Asia/Ho_Chi_Minh"
+  # Game "Góc Pet" (REQ-20261201-01, brd/17-game-pet.md). Bản build production chỉ bật game khi = "true".
+  # GAME_STORE "db": lưu vào bảng game_* (db/migrations/20261207_game_pet.sql, đã chạy trên pms 2026-12-02).
+  # Tắt game: đổi GAME_PET_ENABLED thành "false" rồi restart pod (dữ liệu trong DB vẫn giữ).
+  GAME_PET_ENABLED: "true"
+  GAME_STORE: "db"

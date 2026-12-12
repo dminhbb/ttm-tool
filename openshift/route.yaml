@@ -1,0 +1,34 @@
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: ttm-monitor
+  labels:
+    app: ttm-monitor
+  annotations:
+    # BẮT BUỘC — mặc định router HAProxy của OCP timeout 30s, trong khi các tác vụ sau chạy lâu hơn
+    # nhiều: Import CSV, Tạo lại cache (dựng lại epic_alert_row_cache + ttm_index_global_cache +
+    # ttm_dashboard_2_cache), Xuất/Phục hồi CSDL. Các route này khai báo maxDuration = 300 trong code
+    # (giá trị đó chỉ có tác dụng trên Vercel, ở OCP thì chính annotation này mới là giới hạn thật).
+    haproxy.router.openshift.io/timeout: 300s
+    # Upload: next.config.ts đặt proxyClientMaxBodySize = 60mb (file SQL phục hồi tới 50MB).
+    # Router OCP không giới hạn body mặc định; nếu trước Route còn một reverse proxy/WAF của MB thì
+    # phải nâng giới hạn body ở đó lên ≥ 60MB, nếu không body bị cắt âm thầm.
+    #
+    # Nếu buộc phải chạy nhiều replica trước khi sửa CAPTCHA (xem deployment.yaml), bật sticky session:
+    # haproxy.router.openshift.io/balance: source
+    # haproxy.router.openshift.io/disable_cookies: "false"
+spec:
+  # TODO: điền hostname UAT do MB cấp.
+  host: ttm-monitor-uat.apps.ocp.mbbank.com.vn
+  to:
+    kind: Service
+    name: ttm-monitor
+    weight: 100
+  port:
+    targetPort: http
+  tls:
+    # Cookie session (ttm_monitor_session) được đặt với secure: true khi NODE_ENV=production
+    # (src/app/api/auth/login/route.ts), nên BẮT BUỘC phải vào bằng HTTPS — qua HTTP trình duyệt sẽ
+    # không lưu cookie và người dùng không đăng nhập được.
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

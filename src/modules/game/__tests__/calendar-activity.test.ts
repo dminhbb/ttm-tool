@@ -39,11 +39,17 @@ describe('work calendar (BR-03)', () => {
 });
 
 describe('active time and valid day', () => {
-  it('AC-02: 4 minutes in the morning plus 6 in the afternoon makes a valid day', () => {
+  it('a valid day needs 5 minutes of real use (REQ-20261210-03)', () => {
+    assert.equal(DEFAULT_CONFIG.validMinutes, 5);
+  });
+
+  it('AC-02: 2 minutes in the morning plus 3 in the afternoon makes a valid day, one second short does not', () => {
     let s = newPlayer();
-    s = unwrap(addActivity(s, MON, 4 * 60, ctx)).state;
+    s = unwrap(addActivity(s, MON, 2 * 60, ctx)).state;
     assert.equal(isValidDay(s.activity[MON], MON, CAL, DEFAULT_CONFIG), false);
-    const r = unwrap(addActivity(s, MON, 6 * 60, ctx));
+    s = unwrap(addActivity(s, MON, 3 * 60 - 1, ctx)).state;
+    assert.equal(isValidDay(s.activity[MON], MON, CAL, DEFAULT_CONFIG), false);
+    const r = unwrap(addActivity(s, MON, 1, ctx));
     assert.equal(isValidDay(r.state.activity[MON], MON, CAL, DEFAULT_CONFIG), true);
     assert.ok(r.events.some((e) => e.type === 'day_valid'));
   });

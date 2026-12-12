@@ -10,6 +10,44 @@ export type Variant = string;
 
 export type BuffType = 'meat' | 'shield' | 'clover';
 
+/** Christmas accessories (REQ-20261209-01). A pet wears each kind at most once and they all vanish after the event. */
+export type NoelItem = 'scarf' | 'hat' | 'sleigh';
+
+export interface NoelTicket {
+  grantedOn: IsoDate;
+}
+
+/** A won accessory that the owner still has to put on one of the pets that does not wear it yet. */
+export interface NoelPrize {
+  item: NoelItem;
+  wonOn: IsoDate;
+}
+
+export interface NoelDraw {
+  drawnOn: IsoDate;
+  /** null when the draw gave "Chúc bạn may mắn lần sau" (no accessory). */
+  item: NoelItem | null;
+  /** attached: worn by `petId`; skipped: every pet already wore it, so the prize was dropped; missed: no prize. */
+  outcome: 'attached' | 'skipped' | 'missed';
+  petId: string | null;
+}
+
+/** Christmas programme of one player (REQ-20261209-01). Missing in states saved before the programme. */
+export interface NoelState {
+  /** Consecutive working-day logins inside the event window (same rules as the Tarot streak). */
+  streak: number;
+  lastLoginWorkday: IsoDate | null;
+  ticketsGranted: number;
+  ticket: NoelTicket | null;
+  prize: NoelPrize | null;
+  /** Newest first. */
+  draws: NoelDraw[];
+  /** The one gift ticket of the first login inside the event was handed out (owner 2026-12-09). Missing = not yet. */
+  welcomeGiven?: boolean;
+  /** Draws made so far (every outcome counts). Missing = 0. */
+  drawsMade?: number;
+}
+
 export interface Buff {
   type: BuffType;
   grantedOn: IsoDate;
@@ -33,7 +71,8 @@ export interface Egg {
   lastCreditedDate: IsoDate | null;
 }
 
-export type PetStatus = 'healthy' | 'hungry' | 'away' | 'dead';
+/** `frozen`: put on hold by the owner (Lv3+) to raise a new egg. It skips every daily rule (REQ-20261203-10). */
+export type PetStatus = 'healthy' | 'hungry' | 'away' | 'frozen' | 'dead';
 
 export interface AwayInfo {
   since: IsoDate;
@@ -51,8 +90,10 @@ export interface Pet {
   species: Species;
   variant: Variant;
   name: string;
-  meals: number;
-  maxLevel: number;
+  /** Levels never go down (PT-05). */
+  level: number;
+  /** Consecutive fed working days towards the next level. A missed working day resets it to 0. */
+  streakDays: number;
   status: PetStatus;
   /** PT-15: once true, the next 2-day starvation kills the pet instead of making it run away. */
   hasRunAway: boolean;
@@ -63,6 +104,8 @@ export interface Pet {
   hatchedOn: IsoDate;
   diedOn: IsoDate | null;
   workdaysOwned: number;
+  /** Christmas accessories being worn (REQ-20261209-01). Missing on pets saved before the programme. */
+  noelItems?: NoelItem[];
 }
 
 export interface TarotTicket {
@@ -97,7 +140,7 @@ export interface PlayerState {
   collection: Record<number, IsoDate>;
   buffs: Buff[];
   egg: Egg | null;
-  /** Living pets, including pets that ran away (they still take a slot). */
+  /** The collection: every living pet, including frozen pets and pets that ran away. */
   pets: Pet[];
   memorial: Pet[];
   rottenEggs: number;
@@ -108,6 +151,12 @@ export interface PlayerState {
   lastClosedDate: IsoDate;
   /** Date the player closed the launch popup (REQ-20261202-12); shown once only. Missing in older states. */
   introSeenOn?: IsoDate | null;
+  /** Christmas programme (REQ-20261209-01). Missing in older states: read it with `noelOf` in noel.ts. */
+  noel?: NoelState;
+  /** Date the player closed the Noel "what's new" popup (REQ-20261209-02); shown once only. Missing in older states. */
+  noelPopupSeenOn?: IsoDate | null;
+  /** Ids of the owner gifts already given (`config.ownerGifts`, REQ-20261210-02). Missing in older states. */
+  ownerGiftsClaimed?: string[];
 }
 
 export interface PetSnapshot {
@@ -135,11 +184,20 @@ export type GameEvent =
   | { type: 'pet_hungry'; date: IsoDate; pet: PetSnapshot }
   | { type: 'pet_away'; date: IsoDate; pet: PetSnapshot }
   | { type: 'pet_returned'; date: IsoDate; pet: PetSnapshot }
+  | { type: 'pet_frozen'; date: IsoDate; pet: PetSnapshot }
+  | { type: 'pet_unfrozen'; date: IsoDate; pet: PetSnapshot }
   | { type: 'pet_dead'; date: IsoDate; pet: PetSnapshot; reason: 'second_starvation' | 'not_recalled' }
   | { type: 'tarot_ticket'; date: IsoDate; wasted: boolean }
   | { type: 'tarot_drawn'; date: IsoDate; cardId: number; topic: TarotTopic; reward: BuffType | null; wishId: number | null; refreshed: boolean }
   | { type: 'buff_used'; date: IsoDate; buff: BuffType }
-  | { type: 'buff_expired'; date: IsoDate; buff: BuffType };
+  | { type: 'buff_expired'; date: IsoDate; buff: BuffType }
+  | { type: 'noel_ticket'; date: IsoDate; wasted: boolean }
+  | { type: 'noel_drawn'; date: IsoDate; item: NoelItem | null; outcome: 'pending' | 'skipped' | 'missed' }
+  | { type: 'noel_attached'; date: IsoDate; item: NoelItem; pet: PetSnapshot }
+  | { type: 'noel_expired'; date: IsoDate }
+  /** A pair's monthly baby. `gifted`: the baby went to the partner's collection. */
+  | { type: 'pet_born'; date: IsoDate; pet: PetSnapshot; gifted: boolean }
+  | { type: 'pair_birth_skipped'; date: IsoDate };
 
 export type ActionResult =
   | { ok: true; state: PlayerState; events: GameEvent[] }

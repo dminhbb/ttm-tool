@@ -7,9 +7,10 @@
 import { EMPTY_ACTIVITY, addActiveSeconds, isValidDay, reachedValidMinutes } from './activity';
 import { activeBuff, consumeBuff, expireBuffs, grantBuff } from './buffs';
 import { isWorkday, previousWorkday, type WorkCalendar } from './calendar';
-import type { GameConfig } from './config';
+import { daysToNextLevel, maxLevel, type GameConfig } from './config';
 import { addDays, type IsoDate } from './dates';
 import { computeOdds, rollHatch } from './hatch';
+import { applyNoelLogin, breakNoelStreak, expireNoel } from './noel';
 import { createRng, shuffledIndexes } from './rng';
 import { displayName } from './species';
 import { TAROT_CARDS, tarotCard } from './tarot';
@@ -21,8 +22,8 @@ import type {
 export interface EngineContext {
   config: GameConfig;
   calendar: WorkCalendar;
-  /** Demo only: force the result of the next hatch. */
-  forcedHatch?: { species: Species; variant: Variant } | null;
+  /** Force the result of the next hatch (demo tool, owner gifts). `name` replaces the default pet name. */
+  forcedHatch?: { species: Species; variant: Variant; name?: string } | null;
 }
 
 const ACTIVITY_KEEP_DAYS = 60;
@@ -59,23 +60,77 @@ export function activityOn(state: PlayerState, date: IsoDate): DayActivity {
   return state.activity[date] ?? EMPTY_ACTIVITY;
 }
 
-export function levelFor(meals: number, config: GameConfig): number {
-  let level = 0;
-  for (const threshold of config.levelThresholds) if (meals >= threshold) level += 1;
-  return Math.max(1, level);
+/** Meal thresholds of the rules before REQ-20261203-10 (5 levels at 0/3/10/21/40 meals). Only used to read old states. */
+const LEGACY_MEAL_THRESHOLDS = [0, 3, 10, 21, 40];
+
+/**
+ * Pets stored before REQ-20261203-10 have `meals` / `maxLevel` instead of `level` / `streakDays`. They keep the level
+ * their meals gave them and start a fresh streak (owner decision 2026-12-03, option b). New states pass through as is.
+ */
+export function upgradeLegacyState(state: PlayerState): PlayerState {
+  const needs = (p: Pet) => typeof (p as Partial<Pet>).level !== 'number' || typeof (p as Partial<Pet>).streakDays !== 'number';
+  if (!state.pets.some(needs) && !state.memorial.some(needs)) return state;
+  const upgrade = (p: Pet): Pet => {
+    if (!needs(p)) return p;
+    const legacy = p as Pet & { meals?: number; maxLevel?: number };
+    const meals = legacy.meals ?? 0;
+    const byMeals = Math.max(1, LEGACY_MEAL_THRESHOLDS.filter((t) => meals >= t).length);
+    const level = Math.max(byMeals, legacy.maxLevel ?? 1);
+    const rest: Record<string, unknown> = { ...legacy };
+    delete rest.meals;
+    delete rest.maxLevel;
+    return { ...(rest as unknown as Pet), level, streakDays: 0 };
+  };
+  return { ...state, pets: state.pets.map(upgrade), memorial: state.memorial.map(upgrade) };
 }
 
-export function snapshot(pet: Pet, config: GameConfig): PetSnapshot {
-  return { id: pet.id, name: pet.name, species: pet.species, variant: pet.variant, level: levelFor(pet.meals, config) };
+export function snapshot(pet: Pet): PetSnapshot {
+  return { id: pet.id, name: pet.name, species: pet.species, variant: pet.variant, level: pet.level };
 }
 
+/** At home and awake (healthy or hungry). Frozen and away pets are not home. */
 export function isHome(pet: Pet): boolean {
   return pet.status === 'healthy' || pet.status === 'hungry';
 }
 
-/** Slots in use: every living pet, including the ones that ran away (PT-01). */
-export function slotsUsed(state: PlayerState): number {
+export function isMaxLevel(pet: Pet, config: GameConfig): boolean {
+  return pet.level >= maxLevel(config);
+}
+
+/** Needs a meal every working day: at home and below max level (Lv5 pets never eat or starve, PT-24). */
+export function needsFood(pet: Pet, config: GameConfig): boolean {
+  return isHome(pet) && !isMaxLevel(pet, config);
+}
+
+/** The pet being raised right now (home or away, below max level). At most one at a time (PT-01). */
+export function raisingPet(state: Pick<PlayerState, 'pets'>, config: GameConfig): Pet | null {
+  return state.pets.find((p) => (isHome(p) || p.status === 'away') && !isMaxLevel(p, config)) ?? null;
+}
+
+/** Frozen pets can still be the avatar; pets that ran away cannot (AV-04, AV-05). */
+export function canBeAvatar(pet: Pet): boolean {
+  return isHome(pet) || pet.status === 'frozen';
+}
+
+/** Collection size: every living pet, including away and frozen pets (PT-01). */
+export function slotsUsed(state: Pick<PlayerState, 'pets'>): number {
   return state.pets.length;
+}
+
+/** Why a new egg cannot be started right now, or null when it can (EG-01, EG-06). */
+export function eggBlockReason(state: Pick<PlayerState, 'egg' | 'pets'>, config: GameConfig): string | null {
+  if (state.egg?.status === 'incubating') return 'Bạn đang ấp một quả trứng rồi.';
+  if (slotsUsed(state) >= config.maxPets) {
+    return `Bộ sưu tập đã đủ ${config.maxPets} pet (tính cả pet đang đóng băng và pet bỏ nhà). Cần trống 1 chỗ mới ấp được trứng mới.`;
+  }
+  const raising = raisingPet(state, config);
+  if (raising?.status === 'away') return `Bé ${raising.name} đang bỏ nhà đi. Gọi bé về và nuôi tiếp trước khi ấp trứng mới.`;
+  if (raising) {
+    return raising.level >= config.freezeMinLevel
+      ? `Bạn đang nuôi bé ${raising.name}. Đóng băng bé để ấp trứng mới, hoặc nuôi bé lên Lv${maxLevel(config)}.`
+      : `Bạn đang nuôi bé ${raising.name} (Lv${raising.level}). Nuôi bé lên Lv${config.freezeMinLevel} rồi đóng băng mới ấp được trứng mới.`;
+  }
+  return null;
 }
 
 export function isDayValid(state: PlayerState, date: IsoDate, ctx: EngineContext): boolean {
@@ -105,24 +160,36 @@ function findPet(state: PlayerState, petId: string): Pet | null {
   return state.pets.find((p) => p.id === petId) ?? null;
 }
 
-/** Adds one meal and reports a level-up. Starvation never removes meals (PT-05). */
+/** One fed day: +1 to the streak, and a level-up when the streak reaches the level's target (PT-03).
+ * The streak starts again from 0 for the next level. Levels never go down (PT-05). */
 function giveMeal(pet: Pet, date: IsoDate, ctx: EngineContext, events: GameEvent[]): void {
-  const before = levelFor(pet.meals, ctx.config);
-  pet.meals += 1;
   pet.status = 'healthy';
-  const after = levelFor(pet.meals, ctx.config);
-  if (after > before) {
-    pet.maxLevel = Math.max(pet.maxLevel, after);
-    events.push({ type: 'level_up', date, pet: snapshot(pet, ctx.config), level: after });
+  const need = daysToNextLevel(pet.level, ctx.config);
+  if (need === null) return;
+  pet.streakDays += 1;
+  if (pet.streakDays >= need) {
+    pet.level += 1;
+    pet.streakDays = 0;
+    if (isMaxLevel(pet, ctx.config)) pet.foodDate = null; // PT-24: Lv5 never eats again
+    events.push({ type: 'level_up', date, pet: snapshot(pet), level: pet.level });
   }
 }
 
-/** AV-05: when the equipped pet is no longer home, fall back to the newest pet at home. */
+/** Reason a pet cannot eat (frozen, away, max level), or null. */
+function cannotEatReason(pet: Pet, ctx: EngineContext): string | null {
+  if (pet.status === 'frozen') return 'Bé đang đóng băng. Rã băng thì mới nuôi tiếp được.';
+  if (!isHome(pet)) return 'Bé đang bỏ nhà đi, chưa cho ăn được.';
+  if (isMaxLevel(pet, ctx.config)) return `Bé đã lên Lv${maxLevel(ctx.config)}, không cần ăn nữa.`;
+  return null;
+}
+
+/** AV-05: when the equipped pet can no longer be the avatar, fall back to the newest pet at home, then the newest frozen. */
 function normalizeAvatar(state: PlayerState): void {
   const equipped = state.equippedPetId ? findPet(state, state.equippedPetId) : null;
-  if (equipped && isHome(equipped)) return;
+  if (equipped && canBeAvatar(equipped)) return;
   const home = state.pets.filter(isHome).sort((a, b) => b.seq - a.seq);
-  state.equippedPetId = home[0]?.id ?? null;
+  const fallback = home[0] ?? state.pets.filter(canBeAvatar).sort((a, b) => b.seq - a.seq)[0];
+  state.equippedPetId = fallback?.id ?? null;
 }
 
 function killPet(state: PlayerState, pet: Pet, date: IsoDate, reason: 'second_starvation' | 'not_recalled', ctx: EngineContext, events: GameEvent[]): void {
@@ -131,11 +198,11 @@ function killPet(state: PlayerState, pet: Pet, date: IsoDate, reason: 'second_st
   pet.away = null;
   state.pets = state.pets.filter((p) => p.id !== pet.id);
   state.memorial.unshift(pet);
-  events.push({ type: 'pet_dead', date, pet: snapshot(pet, ctx.config), reason });
+  events.push({ type: 'pet_dead', date, pet: snapshot(pet), reason });
 }
 
 // ---------------------------------------------------------------------------------------------
-// Valid day credit (runs the moment a day reaches 10 minutes, and again safely at day close)
+// Valid day credit (runs the moment a day reaches validMinutes, and again safely at day close)
 // ---------------------------------------------------------------------------------------------
 
 function hatch(state: PlayerState, date: IsoDate, ctx: EngineContext, events: GameEvent[]): void {
@@ -157,9 +224,9 @@ function hatch(state: PlayerState, date: IsoDate, ctx: EngineContext, events: Ga
     seq: state.hatchedCount,
     species,
     variant,
-    name: displayName(species, variant),
-    meals: 0,
-    maxLevel: 1,
+    name: forced?.name ?? displayName(species, variant),
+    level: 1,
+    streakDays: 0,
     status: 'healthy',
     hasRunAway: false,
     away: null,
@@ -173,7 +240,7 @@ function hatch(state: PlayerState, date: IsoDate, ctx: EngineContext, events: Ga
   state.egg = null;
   state.equippedPetId = pet.id; // AV-01
   events.push({
-    type: 'hatch', date, pet: snapshot(pet, ctx.config), odds, roll: rolled.roll,
+    type: 'hatch', date, pet: snapshot(pet), odds, roll: rolled.roll,
     variantRoll: rolled.variantRoll, clover, forced: forced !== null,
   });
 }
@@ -188,7 +255,7 @@ function creditValidDay(state: PlayerState, date: IsoDate, ctx: EngineContext, e
     if (egg.validDays >= ctx.config.hatchDays) hatch(state, date, ctx, events);
   }
   for (const pet of state.pets) {
-    if (isHome(pet)) {
+    if (needsFood(pet, ctx.config)) {
       pet.foodDate = date;
     } else if (pet.status === 'away' && pet.away && pet.away.lastCreditedDate !== date) {
       pet.away.validDays += 1;
@@ -197,7 +264,7 @@ function creditValidDay(state: PlayerState, date: IsoDate, ctx: EngineContext, e
         pet.status = 'healthy';
         pet.away = null;
         pet.foodDate = date;
-        events.push({ type: 'pet_returned', date, pet: snapshot(pet, ctx.config) });
+        events.push({ type: 'pet_returned', date, pet: snapshot(pet) });
       }
     }
   }
@@ -211,6 +278,7 @@ function creditValidDay(state: PlayerState, date: IsoDate, ctx: EngineContext, e
 function applyLogin(state: PlayerState, date: IsoDate, ctx: EngineContext, events: GameEvent[]): void {
   const act = activityOn(state, date);
   state.activity[date] = { ...act, loggedIn: true };
+  applyNoelLogin(state, date, ctx, events);
   if (!isWorkday(date, ctx.calendar) || state.lastLoginWorkday === date) return;
   const prev = previousWorkday(date, ctx.calendar);
   state.loginStreak = state.lastLoginWorkday !== null && state.lastLoginWorkday === prev ? state.loginStreak + 1 : 1;
@@ -236,7 +304,7 @@ export function recordLogin(state: PlayerState, date: IsoDate, ctx: EngineContex
   return ok(s, events);
 }
 
-/** Adds server-counted active seconds. Crossing 10 minutes credits the day immediately (EG-04, EG-05). */
+/** Adds server-counted active seconds. Crossing validMinutes credits the day immediately (EG-04, EG-05). */
 export function addActivity(state: PlayerState, date: IsoDate, seconds: number, ctx: EngineContext): ActionResult {
   const s = clone(state);
   const events: GameEvent[] = [];
@@ -252,10 +320,8 @@ export function addActivity(state: PlayerState, date: IsoDate, seconds: number, 
 }
 
 export function startEgg(state: PlayerState, date: IsoDate, ctx: EngineContext): ActionResult {
-  if (state.egg?.status === 'incubating') return fail('Bạn đang ấp một quả trứng rồi.');
-  if (slotsUsed(state) >= ctx.config.maxPets) {
-    return fail(`Chuồng đã đủ ${ctx.config.maxPets} slot (tính cả pet đang bỏ nhà). Cần trống 1 slot mới ấp được trứng mới.`);
-  }
+  const blocked = eggBlockReason(state, ctx.config);
+  if (blocked) return fail(blocked);
   const s = clone(state);
   const events: GameEvent[] = [];
   s.eggsStarted += 1;
@@ -263,6 +329,22 @@ export function startEgg(state: PlayerState, date: IsoDate, ctx: EngineContext):
   events.push({ type: 'egg_started', date });
   // EG-03: minutes used earlier today still count.
   if (isDayValid(s, date, ctx)) creditValidDay(s, date, ctx, events);
+  return ok(s, events);
+}
+
+/**
+ * Owner gift (REQ-20261210-02): any egg (incubating or spoiled) is thrown away and a new one hatches at once into
+ * `forced`. The day count is skipped on purpose; the collection size and "one pet raised at a time" still apply.
+ */
+export function giftHatch(state: PlayerState, date: IsoDate, ctx: EngineContext, forced: NonNullable<EngineContext['forcedHatch']>): ActionResult {
+  if (slotsUsed(state) >= ctx.config.maxPets) return fail(`Bộ sưu tập đã đủ ${ctx.config.maxPets} pet.`);
+  const raising = raisingPet(state, ctx.config);
+  if (raising) return fail(`Bạn đang nuôi bé ${raising.name}.`);
+  const s = clone(state);
+  const events: GameEvent[] = [];
+  s.eggsStarted += 1;
+  s.egg = { id: `${s.userId}-egg${s.eggsStarted}`, status: 'incubating', startedOn: date, validDays: ctx.config.hatchDays, lastCreditedDate: date };
+  hatch(s, date, { ...ctx, forcedHatch: forced }, events);
   return ok(s, events);
 }
 
@@ -276,7 +358,8 @@ export function clearEgg(state: PlayerState): ActionResult {
 export function feedPet(state: PlayerState, petId: string, date: IsoDate, ctx: EngineContext): ActionResult {
   const pet = findPet(state, petId);
   if (!pet) return fail('Không tìm thấy pet.');
-  if (!isHome(pet)) return fail('Bé đang bỏ nhà đi, chưa cho ăn được.');
+  const blocked = cannotEatReason(pet, ctx);
+  if (blocked) return fail(blocked);
   if (pet.lastFedDate === date) return fail('Bé đã ăn hôm nay rồi.');
   if (pet.foodDate !== date) {
     return fail(isWorkday(date, ctx.calendar)
@@ -288,16 +371,19 @@ export function feedPet(state: PlayerState, petId: string, date: IsoDate, ctx: E
   const p = findPet(s, petId) as Pet;
   p.lastFedDate = date;
   giveMeal(p, date, ctx, events);
-  events.push({ type: 'pet_fed', date, pet: snapshot(p, ctx.config), auto: false });
+  events.push({ type: 'pet_fed', date, pet: snapshot(p), auto: false });
   return ok(s, events);
 }
 
-/** 🍖: +1 meal for a pet at home; a hungry pet is healthy again at once (PT-09, AC-20). */
+/** 🍖: +1 day to the level streak of the pet being raised; a hungry pet is healthy again at once (PT-09, AC-20).
+ * It does not bring back a streak that a missed day already reset. */
 export function useMeat(state: PlayerState, petId: string, date: IsoDate, ctx: EngineContext): ActionResult {
   if (!activeBuff(state.buffs, 'meat', date)) return fail('Bạn không có 🍖 Lộc ăn còn hạn.');
   const pet = findPet(state, petId);
   if (!pet) return fail('Không tìm thấy pet.');
-  if (!isHome(pet)) return fail('🍖 không dùng được cho pet đang bỏ nhà. Hãy dùng tool đủ 10 phút để gọi bé về.');
+  if (pet.status === 'away') return fail(`🍖 không dùng được cho pet đang bỏ nhà. Hãy dùng tool đủ ${ctx.config.validMinutes} phút để gọi bé về.`);
+  const blocked = cannotEatReason(pet, ctx);
+  if (blocked) return fail(blocked);
   const s = clone(state);
   const events: GameEvent[] = [];
   const p = findPet(s, petId) as Pet;
@@ -305,6 +391,38 @@ export function useMeat(state: PlayerState, petId: string, date: IsoDate, ctx: E
   s.buffs = consumeBuff(s.buffs, 'meat');
   events.push({ type: 'buff_used', date, buff: 'meat' });
   return ok(s, events);
+}
+
+/** PT-20, PT-21: freeze the raised pet (Lv3+, below max, not hungry) so a new egg can be started. A frozen pet does
+ * not eat, starve, run away, die or level up, and keeps its streak until it is unfrozen. */
+export function freezePet(state: PlayerState, petId: string, date: IsoDate, ctx: EngineContext): ActionResult {
+  const pet = findPet(state, petId);
+  if (!pet) return fail('Không tìm thấy pet.');
+  if (pet.status === 'frozen') return fail('Bé đang đóng băng rồi.');
+  if (pet.status === 'away') return fail('Bé đang bỏ nhà đi, chưa đóng băng được.');
+  if (pet.status === 'hungry') return fail('Bé đang đói. Cho bé ăn xong rồi mới đóng băng được.');
+  if (isMaxLevel(pet, ctx.config)) return fail(`Bé đã lên Lv${maxLevel(ctx.config)}, không cần đóng băng nữa.`);
+  if (pet.level < ctx.config.freezeMinLevel) return fail(`Bé cần đạt Lv${ctx.config.freezeMinLevel} mới đóng băng được.`);
+  const s = clone(state);
+  const p = findPet(s, petId) as Pet;
+  p.status = 'frozen';
+  p.foodDate = null;
+  return ok(s, [{ type: 'pet_frozen', date, pet: snapshot(p) }]);
+}
+
+/** PT-23: unfreeze a pet to raise it again, only when no other pet is being raised and no egg is incubating.
+ * The pet keeps its level and streak, and eats today if today is already valid. */
+export function unfreezePet(state: PlayerState, petId: string, date: IsoDate, ctx: EngineContext): ActionResult {
+  const pet = findPet(state, petId);
+  if (!pet || pet.status !== 'frozen') return fail('Bé không ở trạng thái đóng băng.');
+  const raising = raisingPet(state, ctx.config);
+  if (raising) return fail(`Bạn đang nuôi bé ${raising.name}. Mỗi lúc chỉ nuôi 1 bé, hãy đóng băng bé đó trước.`);
+  if (state.egg?.status === 'incubating') return fail('Bạn đang ấp trứng. Đợi trứng nở rồi hãy rã băng.');
+  const s = clone(state);
+  const p = findPet(s, petId) as Pet;
+  p.status = 'healthy';
+  p.foodDate = isDayValid(s, date, ctx) ? date : null;
+  return ok(s, [{ type: 'pet_unfrozen', date, pet: snapshot(p) }]);
 }
 
 /** Draws kept in the state (history list); older ones only survive in the collection. */
@@ -365,7 +483,7 @@ export function containsBlockedWord(name: string): boolean {
 
 export function equipPet(state: PlayerState, petId: string): ActionResult {
   const pet = findPet(state, petId);
-  if (!pet || !isHome(pet)) return fail('Chỉ chọn được pet đang ở nhà làm avatar.');
+  if (!pet || !canBeAvatar(pet)) return fail('Chỉ chọn được pet đang ở nhà hoặc đang đóng băng làm avatar.');
   const s = clone(state);
   s.equippedPetId = petId;
   s.useOriginalAvatar = false;
@@ -419,7 +537,7 @@ export function closeDay(state: PlayerState, date: IsoDate, ctx: EngineContext):
         if (isHome(pet) && pet.foodDate === date && pet.lastFedDate !== date) {
           pet.lastFedDate = date;
           giveMeal(pet, date, ctx, events);
-          events.push({ type: 'pet_fed', date, pet: snapshot(pet, ctx.config), auto: true });
+          events.push({ type: 'pet_fed', date, pet: snapshot(pet), auto: true });
         }
       }
     } else {
@@ -436,9 +554,11 @@ export function closeDay(state: PlayerState, date: IsoDate, ctx: EngineContext):
         }
       }
       for (const pet of [...s.pets]) {
+        if (!needsFood(pet, ctx.config)) continue; // frozen, away and Lv5 pets skip the day (PT-21, PT-24)
+        pet.streakDays = 0; // PT-05: the level streak is broken, the level stays
         if (pet.status === 'healthy') {
           pet.status = 'hungry';
-          events.push({ type: 'pet_hungry', date, pet: snapshot(pet, ctx.config) });
+          events.push({ type: 'pet_hungry', date, pet: snapshot(pet) });
         } else if (pet.status === 'hungry') {
           if (pet.hasRunAway) {
             killPet(s, pet, date, 'second_starvation', ctx, events);
@@ -446,15 +566,18 @@ export function closeDay(state: PlayerState, date: IsoDate, ctx: EngineContext):
             pet.status = 'away';
             pet.hasRunAway = true;
             pet.away = { since: date, workdaysElapsed: 0, validDays: 0, lastCreditedDate: null };
-            events.push({ type: 'pet_away', date, pet: snapshot(pet, ctx.config) });
+            events.push({ type: 'pet_away', date, pet: snapshot(pet) });
           }
         }
       }
     }
 
-    for (const pet of s.pets) pet.workdaysOwned += 1;
+    for (const pet of s.pets) if (pet.status !== 'frozen') pet.workdaysOwned += 1;
     if (!act.loggedIn) s.loginStreak = 0;
+    breakNoelStreak(s, date, act.loggedIn, ctx);
   }
+
+  if (expireNoel(s, date, ctx)) events.push({ type: 'noel_expired', date });
 
   const expired = expireBuffs(s.buffs, date);
   s.buffs = expired.buffs;

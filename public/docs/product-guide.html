@@ -397,10 +397,10 @@
       <h2>5. Mô hình &amp; Sơ đồ cơ sở dữ liệu (Data Model &amp; ERD)</h2>
       <!-- BEGIN GENERATED: db-schema -->
       <p>
-        Cơ sở dữ liệu của TTM Monitor dùng <strong>PostgreSQL</strong> (đang chạy 15.3), gồm <strong>86 bảng</strong> trong schema <code>public</code>,
-        <strong>75 khoá ngoại</strong>, 4 hàm và 4 trigger; không dùng view, extension hay Row Level Security.
+        Cơ sở dữ liệu của TTM Monitor dùng <strong>PostgreSQL</strong> (đang chạy 15.3), gồm <strong>89 bảng</strong> trong schema <code>public</code>,
+        <strong>81 khoá ngoại</strong>, 4 hàm và 4 trigger; không dùng view, extension hay Row Level Security.
         Cấu trúc thay đổi duy nhất qua chuỗi migration <code>db/migrations/*.sql</code> (chạy bằng <code>scripts/migrate-db.js</code>, ghi vào <code>schema_migrations</code>).
-        Toàn bộ chương này được sinh từ CSDL local ngày 03/12/2026 bởi <code>scripts/db-schema-export.js</code> — cùng lần chạy sinh ra
+        Toàn bộ chương này được sinh từ CSDL local ngày 11/12/2026 bởi <code>scripts/db-schema-export.js</code> — cùng lần chạy sinh ra
         file tạo CSDL mới <code>db/install/ttm-monitor-schema.sql</code> (chỉ cấu trúc, không dữ liệu) và tài liệu ERD chi tiết <code>docs/database-erd.md</code> (sơ đồ Mermaid từng nhóm + từ điển dữ liệu).
       </p>
 
@@ -466,10 +466,11 @@
           <text x="773" y="363" text-anchor="middle" font-size="9.5" fill="#5b6475">system_suspension_settings, schema_migrations</text>
           <text x="773" y="380" text-anchor="middle" font-size="9" font-style="italic" fill="#8a93a6">→ tham chiếu nhóm 1</text>
           <rect x="16" y="447" width="290" height="93" rx="8" fill="#f5f6f8" stroke="#c3cce3" />
-          <text x="161" y="467" text-anchor="middle" font-weight="700" font-size="12" fill="#475569">10. Popup &amp; Banner thông báo (5)</text>
+          <text x="161" y="467" text-anchor="middle" font-weight="700" font-size="12" fill="#475569">10. Popup &amp; Banner thông báo (7)</text>
           <text x="161" y="485" text-anchor="middle" font-size="9.5" fill="#5b6475">ad_popups, ad_popup_impressions, info_banners,</text>
-          <text x="161" y="498" text-anchor="middle" font-size="9.5" fill="#5b6475">float_message_settings, float_message_priorities</text>
-          <text x="161" y="515" text-anchor="middle" font-size="9" font-style="italic" fill="#8a93a6">→ tham chiếu nhóm 1</text>
+          <text x="161" y="498" text-anchor="middle" font-size="9.5" fill="#5b6475">float_message_settings, float_message_priorities,</text>
+          <text x="161" y="511" text-anchor="middle" font-size="9.5" fill="#5b6475">shout_box_messages, shout_box_mention_flags</text>
+          <text x="161" y="528" text-anchor="middle" font-size="9" font-style="italic" fill="#8a93a6">→ tham chiếu nhóm 1</text>
           <rect x="322" y="447" width="290" height="93" rx="8" fill="#f5f6f8" stroke="#c3cce3" />
           <text x="467" y="467" text-anchor="middle" font-weight="700" font-size="12" fill="#475569">11. Bản tin (5)</text>
           <text x="467" y="485" text-anchor="middle" font-size="9.5" fill="#5b6475">news_letter_articles, news_letter_categories,</text>
@@ -493,14 +494,14 @@
           <text x="467" y="607" text-anchor="middle" font-size="9.5" fill="#5b6475">visit_log_rollups</text>
           <text x="467" y="624" text-anchor="middle" font-size="9" font-style="italic" fill="#8a93a6">→ tham chiếu nhóm 1</text>
           <rect x="628" y="556" width="290" height="106" rx="8" fill="#fdf2f8" stroke="#c3cce3" />
-          <text x="773" y="576" text-anchor="middle" font-weight="700" font-size="12" fill="#9d174d">15. Góc Pet (game) (4)</text>
+          <text x="773" y="576" text-anchor="middle" font-weight="700" font-size="12" fill="#9d174d">15. Góc Pet (game) (5)</text>
           <text x="773" y="594" text-anchor="middle" font-size="9.5" fill="#5b6475">game_player_states, game_feed, game_feed_prefs,</text>
-          <text x="773" y="607" text-anchor="middle" font-size="9.5" fill="#5b6475">game_rng_log</text>
+          <text x="773" y="607" text-anchor="middle" font-size="9.5" fill="#5b6475">game_rng_log, game_pet_pairs</text>
           <text x="773" y="624" text-anchor="middle" font-size="9" font-style="italic" fill="#8a93a6">→ tham chiếu nhóm 1</text>
         </g>
       </svg>
 
-      <h3>5.2. Danh mục 86 bảng CSDL (đối chiếu CSDL local 03/12/2026)</h3>
+      <h3>5.2. Danh mục 89 bảng CSDL (đối chiếu CSDL local 11/12/2026)</h3>
       <table>
         <thead><tr><th>STT</th><th>Bảng CSDL</th><th>Nhóm</th><th>Khoá chính / Khoá ngoại</th><th>Vai trò nghiệp vụ &amp; Ghi chú</th></tr></thead>
         <tbody>
@@ -568,34 +569,37 @@
           <tr><td>62</td><td><code>info_banners</code></td><td>Popup &amp; Banner thông báo</td><td><code>id</code> (PK)</td><td>Cấu hình Banner thông báo (Mặc định toàn hệ thống hoặc theo từng màn hình, mục 15).</td></tr>
           <tr><td>63</td><td><code>float_message_settings</code></td><td>Popup &amp; Banner thông báo</td><td><code>id</code> (PK)<br><code>updated_by_user_id</code> → <code>users</code></td><td><strong>Mới 17/11/2026.</strong> "Float message" (Quản trị hệ thống → Float message, SUPERADMIN, một dòng <code>id = 1</code>): hộp thông báo nổi bo tròn có icon message, hiện cho mọi user đã đăng nhập. Nội dung một dòng văn bản thuần (<code>message_text</code>, tối đa 256 ký tự), công tắc <code>is_active</code>, khoảng ngày <code>start_date</code>–<code>end_date</code> (giờ Việt Nam, tính cả hai đầu), <code>auto_hide_seconds</code> (NULL = luôn hiển thị), <code>dismissible</code> (nút X), <code>position</code> (TOP_RIGHT / BOTTOM_RIGHT — góc phải dưới hiện sau popup thông báo). Mỗi lần lưu ghi một dòng <code>audit_logs</code> (FLOAT_MESSAGE_UPDATE).</td></tr>
           <tr><td>64</td><td><code>float_message_priorities</code></td><td>Popup &amp; Banner thông báo</td><td><code>code</code> (PK)<br><code>updated_by_user_id</code> → <code>users</code></td><td><strong>Mới 18/11/2026.</strong> Thứ tự ưu tiên (1 chữ số, 1 = ưu tiên nhất) của hai Float message hệ thống trong hàng đợi: <code>FM-001</code> Thông báo Tạo cache, <code>FM-002</code> My assigned tasks. Message cấu hình ở Quản trị hệ thống (<code>FM-003</code>) luôn ở mức cuối nên không lưu ở đây. Cùng thứ tự thì xếp theo mã A-Z.</td></tr>
-          <tr><td>65</td><td><code>news_letter_articles</code></td><td>Bản tin</td><td><code>id</code> (PK)<br><code>category_id</code> → <code>news_letter_categories</code><br><code>created_by</code> → <code>users</code><br><code>header_image_id</code> → <code>news_letter_images</code><br><code>updated_by</code> → <code>users</code></td><td>Bài viết của Bản tin (<code>/news-letter</code>, SUPERADMIN soạn): tiêu đề, tóm tắt, phân loại, role được xem (<code>visible_roles</code>), Published (tắt = nháp, chỉ tác giả xem), <code>first_published_at</code> (thứ tự bài), ảnh header, nội dung HTML đã lọc ở server — mục 11.8.</td></tr>
-          <tr><td>66</td><td><code>news_letter_categories</code></td><td>Bản tin</td><td><code>id</code> (PK)<br><code>created_by</code> → <code>users</code></td><td>Phân loại bài viết Bản tin (tên không trùng, không xoá được khi còn bài viết dùng).</td></tr>
-          <tr><td>67</td><td><code>news_letter_images</code></td><td>Bản tin</td><td><code>id</code> (PK)<br><code>article_id</code> → <code>news_letter_articles</code><br><code>created_by</code> → <code>users</code></td><td>Ảnh của Bản tin lưu trong CSDL (bytea): 1 ảnh header + tối đa 4 ảnh nội dung mỗi bài; ảnh upload chưa gắn bài (<code>article_id</code> NULL) bị dọn sau 1 ngày.</td></tr>
-          <tr><td>68</td><td><code>news_letter_article_edits</code></td><td>Bản tin</td><td><code>id</code> (PK)<br><code>article_id</code> → <code>news_letter_articles</code><br><code>edited_by</code> → <code>users</code></td><td>Lịch sử thay đổi của bài viết Bản tin — giữ 5 lần sửa gần nhất.</td></tr>
-          <tr><td>69</td><td><code>news_letter_reads</code></td><td>Bản tin</td><td><code>(user_id, article_id)</code> (PK)<br><code>article_id</code> → <code>news_letter_articles</code><br><code>user_id</code> → <code>users</code></td><td>Người dùng đã mở bài viết nào — chấm đỏ trên menu Bản tin khi có bài published chưa đọc.</td></tr>
-          <tr><td>70</td><td><code>change_log</code></td><td>Change log (Release Notes)</td><td><code>id</code> (PK)</td><td>Ghi chú thay đổi phiên bản — Release Notes (<code>/change-log</code>, ADMIN trở lên xem): mỗi row là <b>1 mục thay đổi</b> (<code>detail</code>), gom theo <code>change_date</code> (1 dòng bảng/ngày, mỗi mục là 1 bullet); <code>version</code> là build stamp (<code>version.json</code>) của bản phát hành. Ghi bởi AI agent / chủ sản phẩm qua SQL INSERT hoặc migration (xem AGENTS.md § "Change log").</td></tr>
-          <tr><td>71</td><td><code>api_keys</code></td><td>SSO, API Key, token import &amp; MCP Server</td><td><code>id</code> (PK)</td><td>API key cấp cho ứng dụng ngoài dùng làm client_id trong luồng SSO (mục 17).</td></tr>
-          <tr><td>72</td><td><code>sso_auth_codes</code></td><td>SSO, API Key, token import &amp; MCP Server</td><td><code>id</code> (PK)<br><code>api_key_id</code> → <code>api_keys</code><br><code>user_id</code> → <code>users</code></td><td>Mã ủy quyền SSO dùng 1 lần, hết hạn sau 5 phút (mục 17).</td></tr>
-          <tr><td>73</td><td><code>import_api_settings</code></td><td>SSO, API Key, token import &amp; MCP Server</td><td><code>id</code> (PK)<br><code>updated_by_user_id</code> → <code>users</code></td><td><strong>Mới 13/11/2026.</strong> Singleton (id = 1) giữ token Bearer của API import tự động <code>POST /api/data-source/import/auto</code> (công cụ crawl Jira), thay cho biến môi trường <code>IMPORT_API_TOKEN</code>. SUPERADMIN đặt / tạo / xoá ở Quản trị hệ thống → Token import tự động. NULL = chưa cấu hình (API trả 503). Không nằm trong Smart export.</td></tr>
-          <tr><td>74</td><td><code>mcp_settings</code></td><td>SSO, API Key, token import &amp; MCP Server</td><td><code>id</code> (PK)<br><code>updated_by</code> → <code>users</code></td><td>Công tắc singleton bật/tắt toàn bộ MCP Server (mục 16).</td></tr>
-          <tr><td>75</td><td><code>mcp_access_tokens</code></td><td>SSO, API Key, token import &amp; MCP Server</td><td><code>id</code> (PK)<br><code>user_id</code> → <code>users</code></td><td>Personal Access Token để AI chatbot kết nối MCP thay mặt một user cụ thể (mục 16).</td></tr>
-          <tr><td>76</td><td><code>mcp_access_daily_stats</code></td><td>SSO, API Key, token import &amp; MCP Server</td><td><code>(user_id, stat_date)</code> (PK)<br><code>user_id</code> → <code>users</code></td><td>Thống kê số lượt gọi MCP theo ngày/user, tự dọn sau 90 ngày (mục 16).</td></tr>
-          <tr><td>77</td><td><code>mcp_oauth_clients</code></td><td>SSO, API Key, token import &amp; MCP Server</td><td><code>id</code> (PK)</td><td>Đăng ký client OAuth động (RFC 7591) cho AI chatbot dùng luồng OAuth kết nối MCP (mục 16).</td></tr>
-          <tr><td>78</td><td><code>mcp_oauth_authorization_codes</code></td><td>SSO, API Key, token import &amp; MCP Server</td><td><code>id</code> (PK)<br><code>user_id</code> → <code>users</code></td><td>Mã ủy quyền ngắn hạn cho luồng MCP OAuth 2.0 + PKCE (mục 16).</td></tr>
-          <tr><td>79</td><td><code>audit_logs</code></td><td>Nhật ký &amp; thống kê sử dụng</td><td><code>id</code> (PK)<br><code>user_id</code> → <code>users</code></td><td>Nhật ký ghi nhận các thao tác quan trọng trên hệ thống (kể cả xoá Epic vĩnh viễn); job dọn hằng ngày xoá dòng quá 180 ngày.</td></tr>
-          <tr><td>80</td><td><code>user_usage_daily_stats</code></td><td>Nhật ký &amp; thống kê sử dụng</td><td><code>(user_id, stat_date)</code> (PK)<br><code>user_id</code> → <code>users</code></td><td>Thống kê tần suất tương tác và sử dụng tính năng theo ngày của từng user.</td></tr>
-          <tr><td>81</td><td><code>visit_logs</code></td><td>Nhật ký &amp; thống kê sử dụng</td><td><code>id</code> (PK)<br><code>user_id</code> → <code>users</code></td><td>Ghi nhận nhật ký lượt đăng nhập ứng dụng (APP_LOGIN) và lượt xem 3 màn hình trọng điểm (SCREEN_VIEW cho TTM Dashboard 2, Quản trị Epic, Báo cáo Epic) phục vụ tính năng Visit Counter (mục 18).</td></tr>
-          <tr><td>82</td><td><code>visit_log_rollups</code></td><td>Nhật ký &amp; thống kê sử dụng</td><td><code>(event_type, screen_key, user_id)</code> (PK)</td><td>Số lượt truy cập LŨY KẾ của các dòng <code>visit_logs</code> cũ hơn ngày T-15 (đã bị cuốn vào đây rồi xóa; theo <code>event_type</code>, <code>screen_key</code>, <code>user_id</code>) để các số "Tổng (lũy kế)" của Visit Counter không tụt khi job dọn dẹp xóa dòng cũ. <code>screen_key=''</code>: không có màn hình; <code>user_id=0</code>: user đã bị xóa.</td></tr>
-          <tr><td>83</td><td><code>game_player_states</code></td><td>Góc Pet (game)</td><td><code>user_id</code> (PK)<br><code>user_id</code> → <code>users</code></td><td>Trạng thái game của từng người chơi (trứng, pet, kỷ niệm, số phút hoạt động 60 ngày gần nhất) dạng JSON. Chỉ module <code>src/modules/game</code> đọc/ghi; số phút KHÔNG được đưa vào báo cáo admin (BRD 17 BR-09).</td></tr>
-          <tr><td>84</td><td><code>game_feed</code></td><td>Góc Pet (game)</td><td><code>id</code> (PK)<br><code>actor_user_id</code> → <code>users</code></td><td>Bảng tin Góc Pet: tin công khai (nở trứng, pet lên Huyền thoại) và thông báo riêng (trứng thối, đói, bỏ nhà, tèo) chỉ người đó đọc được.</td></tr>
-          <tr><td>85</td><td><code>game_feed_prefs</code></td><td>Góc Pet (game)</td><td><code>user_id</code> (PK)<br><code>user_id</code> → <code>users</code></td><td>Cài đặt bảng tin của từng người: loại tin đã tắt, người đã ẩn, tin đã xem.</td></tr>
-          <tr><td>86</td><td><code>game_rng_log</code></td><td>Góc Pet (game)</td><td><code>id</code> (PK)<br><code>user_id</code> → <code>users</code></td><td>Nhật ký mỗi lần quay nở trứng kèm bảng tỉ lệ đã dùng (kiểm tra lại kết quả ngẫu nhiên, BRD 17 BR-08). Chỉ admin.</td></tr>
+          <tr><td>65</td><td><code>shout_box_messages</code></td><td>Popup &amp; Banner thông báo</td><td><code>id</code> (PK)<br><code>deleted_by</code> → <code>users</code><br><code>user_id</code> → <code>users</code></td><td><strong>Mới 11/12/2026 (REQ-20261211-01; nâng cấp REQ-20261211-02).</strong> "QLDALÔ" (trước là "Shout box") — kênh chat chung của mọi user đăng nhập: mỗi dòng là một tin nhắn (content tối đa 100 ký tự, CHECK 1..100). <code>user_name</code> là snapshot họ tên lúc gửi; <code>username</code> là snapshot username (local-part email, lowercase) dùng hiển thị "{username}:{content}". <code>mentions</code> (TEXT[]) là danh sách username được @tag trong tin — sinh mention_flag cho user được tag. <code>recalled_at</code> đánh dấu tin đã bị chủ sở hữu thu hồi trong 24h (content → '~~Đã thu hồi~~'). <code>is_deleted</code>/<code>deleted_at</code>/<code>deleted_by</code> là xoá mềm của SUPERADMIN/ADMIN (moderation). Retention 30 ngày do <code>runDailyHousekeeping</code> dọn. Chống spam (10s cooldown, 3 tin/phút) do service/API chặn server-side, dùng index (user_id, created_at).</td></tr>
+          <tr><td>66</td><td><code>shout_box_mention_flags</code></td><td>Popup &amp; Banner thông báo</td><td><code>(user_id, message_id)</code> (PK)<br><code>message_id</code> → <code>shout_box_messages</code><br><code>user_id</code> → <code>users</code></td><td><strong>Mới 11/12/2026 (REQ-20261211-02).</strong> Cờ mention chưa đọc của QLDALÔ: một row = "tin <code>message_id</code> là lần @tag gần nhất mà user <code>user_id</code> chưa xem". Khi user được tag mở popup QLDALÔ → tự mở + scroll tới tin đó rồi xoá row (clear flag). PK (user_id, message_id) nên mỗi user chỉ 1 flag cho tin tag cuối; FK ON DELETE CASCADE dọn theo khi xoá tin.</td></tr>
+          <tr><td>67</td><td><code>news_letter_articles</code></td><td>Bản tin</td><td><code>id</code> (PK)<br><code>category_id</code> → <code>news_letter_categories</code><br><code>created_by</code> → <code>users</code><br><code>header_image_id</code> → <code>news_letter_images</code><br><code>updated_by</code> → <code>users</code></td><td>Bài viết của Bản tin (<code>/news-letter</code>, SUPERADMIN soạn): tiêu đề, tóm tắt, phân loại, role được xem (<code>visible_roles</code>), Published (tắt = nháp, chỉ tác giả xem), <code>first_published_at</code> (thứ tự bài), ảnh header, nội dung HTML đã lọc ở server — mục 11.8.</td></tr>
+          <tr><td>68</td><td><code>news_letter_categories</code></td><td>Bản tin</td><td><code>id</code> (PK)<br><code>created_by</code> → <code>users</code></td><td>Phân loại bài viết Bản tin (tên không trùng, không xoá được khi còn bài viết dùng).</td></tr>
+          <tr><td>69</td><td><code>news_letter_images</code></td><td>Bản tin</td><td><code>id</code> (PK)<br><code>article_id</code> → <code>news_letter_articles</code><br><code>created_by</code> → <code>users</code></td><td>Ảnh của Bản tin lưu trong CSDL (bytea): 1 ảnh header + tối đa 4 ảnh nội dung mỗi bài; ảnh upload chưa gắn bài (<code>article_id</code> NULL) bị dọn sau 1 ngày.</td></tr>
+          <tr><td>70</td><td><code>news_letter_article_edits</code></td><td>Bản tin</td><td><code>id</code> (PK)<br><code>article_id</code> → <code>news_letter_articles</code><br><code>edited_by</code> → <code>users</code></td><td>Lịch sử thay đổi của bài viết Bản tin — giữ 5 lần sửa gần nhất.</td></tr>
+          <tr><td>71</td><td><code>news_letter_reads</code></td><td>Bản tin</td><td><code>(user_id, article_id)</code> (PK)<br><code>article_id</code> → <code>news_letter_articles</code><br><code>user_id</code> → <code>users</code></td><td>Người dùng đã mở bài viết nào — chấm đỏ trên menu Bản tin khi có bài published chưa đọc.</td></tr>
+          <tr><td>72</td><td><code>change_log</code></td><td>Change log (Release Notes)</td><td><code>id</code> (PK)</td><td>Ghi chú thay đổi phiên bản — Release Notes (<code>/change-log</code>, ADMIN trở lên xem): mỗi row là <b>1 mục thay đổi</b> (<code>detail</code>), gom theo <code>change_date</code> (1 dòng bảng/ngày, mỗi mục là 1 bullet); <code>version</code> là build stamp (<code>version.json</code>) của bản phát hành. Ghi bởi AI agent / chủ sản phẩm qua SQL INSERT hoặc migration (xem AGENTS.md § "Change log").</td></tr>
+          <tr><td>73</td><td><code>api_keys</code></td><td>SSO, API Key, token import &amp; MCP Server</td><td><code>id</code> (PK)</td><td>API key cấp cho ứng dụng ngoài dùng làm client_id trong luồng SSO (mục 17).</td></tr>
+          <tr><td>74</td><td><code>sso_auth_codes</code></td><td>SSO, API Key, token import &amp; MCP Server</td><td><code>id</code> (PK)<br><code>api_key_id</code> → <code>api_keys</code><br><code>user_id</code> → <code>users</code></td><td>Mã ủy quyền SSO dùng 1 lần, hết hạn sau 5 phút (mục 17).</td></tr>
+          <tr><td>75</td><td><code>import_api_settings</code></td><td>SSO, API Key, token import &amp; MCP Server</td><td><code>id</code> (PK)<br><code>updated_by_user_id</code> → <code>users</code></td><td><strong>Mới 13/11/2026.</strong> Singleton (id = 1) giữ token Bearer của API import tự động <code>POST /api/data-source/import/auto</code> (công cụ crawl Jira), thay cho biến môi trường <code>IMPORT_API_TOKEN</code>. SUPERADMIN đặt / tạo / xoá ở Quản trị hệ thống → Token import tự động. NULL = chưa cấu hình (API trả 503). Không nằm trong Smart export.</td></tr>
+          <tr><td>76</td><td><code>mcp_settings</code></td><td>SSO, API Key, token import &amp; MCP Server</td><td><code>id</code> (PK)<br><code>updated_by</code> → <code>users</code></td><td>Công tắc singleton bật/tắt toàn bộ MCP Server (mục 16).</td></tr>
+          <tr><td>77</td><td><code>mcp_access_tokens</code></td><td>SSO, API Key, token import &amp; MCP Server</td><td><code>id</code> (PK)<br><code>user_id</code> → <code>users</code></td><td>Personal Access Token để AI chatbot kết nối MCP thay mặt một user cụ thể (mục 16).</td></tr>
+          <tr><td>78</td><td><code>mcp_access_daily_stats</code></td><td>SSO, API Key, token import &amp; MCP Server</td><td><code>(user_id, stat_date)</code> (PK)<br><code>user_id</code> → <code>users</code></td><td>Thống kê số lượt gọi MCP theo ngày/user, tự dọn sau 90 ngày (mục 16).</td></tr>
+          <tr><td>79</td><td><code>mcp_oauth_clients</code></td><td>SSO, API Key, token import &amp; MCP Server</td><td><code>id</code> (PK)</td><td>Đăng ký client OAuth động (RFC 7591) cho AI chatbot dùng luồng OAuth kết nối MCP (mục 16).</td></tr>
+          <tr><td>80</td><td><code>mcp_oauth_authorization_codes</code></td><td>SSO, API Key, token import &amp; MCP Server</td><td><code>id</code> (PK)<br><code>user_id</code> → <code>users</code></td><td>Mã ủy quyền ngắn hạn cho luồng MCP OAuth 2.0 + PKCE (mục 16).</td></tr>
+          <tr><td>81</td><td><code>audit_logs</code></td><td>Nhật ký &amp; thống kê sử dụng</td><td><code>id</code> (PK)<br><code>user_id</code> → <code>users</code></td><td>Nhật ký ghi nhận các thao tác quan trọng trên hệ thống (kể cả xoá Epic vĩnh viễn); job dọn hằng ngày xoá dòng quá 180 ngày.</td></tr>
+          <tr><td>82</td><td><code>user_usage_daily_stats</code></td><td>Nhật ký &amp; thống kê sử dụng</td><td><code>(user_id, stat_date)</code> (PK)<br><code>user_id</code> → <code>users</code></td><td>Thống kê tần suất tương tác và sử dụng tính năng theo ngày của từng user.</td></tr>
+          <tr><td>83</td><td><code>visit_logs</code></td><td>Nhật ký &amp; thống kê sử dụng</td><td><code>id</code> (PK)<br><code>user_id</code> → <code>users</code></td><td>Ghi nhận nhật ký lượt đăng nhập ứng dụng (APP_LOGIN) và lượt xem 3 màn hình trọng điểm (SCREEN_VIEW cho TTM Dashboard 2, Quản trị Epic, Báo cáo Epic) phục vụ tính năng Visit Counter (mục 18).</td></tr>
+          <tr><td>84</td><td><code>visit_log_rollups</code></td><td>Nhật ký &amp; thống kê sử dụng</td><td><code>(event_type, screen_key, user_id)</code> (PK)</td><td>Số lượt truy cập LŨY KẾ của các dòng <code>visit_logs</code> cũ hơn ngày T-15 (đã bị cuốn vào đây rồi xóa; theo <code>event_type</code>, <code>screen_key</code>, <code>user_id</code>) để các số "Tổng (lũy kế)" của Visit Counter không tụt khi job dọn dẹp xóa dòng cũ. <code>screen_key=''</code>: không có màn hình; <code>user_id=0</code>: user đã bị xóa.</td></tr>
+          <tr><td>85</td><td><code>game_player_states</code></td><td>Góc Pet (game)</td><td><code>user_id</code> (PK)<br><code>user_id</code> → <code>users</code></td><td>Trạng thái game của từng người chơi (trứng, pet, kỷ niệm, số phút hoạt động 60 ngày gần nhất) dạng JSON. Chỉ module <code>src/modules/game</code> đọc/ghi; số phút KHÔNG được đưa vào báo cáo admin (BRD 17 BR-09).</td></tr>
+          <tr><td>86</td><td><code>game_feed</code></td><td>Góc Pet (game)</td><td><code>id</code> (PK)<br><code>actor_user_id</code> → <code>users</code></td><td>Bảng tin Góc Pet: tin công khai (nở trứng, pet lên Huyền thoại) và thông báo riêng (trứng thối, đói, bỏ nhà, tèo) chỉ người đó đọc được.</td></tr>
+          <tr><td>87</td><td><code>game_feed_prefs</code></td><td>Góc Pet (game)</td><td><code>user_id</code> (PK)<br><code>user_id</code> → <code>users</code></td><td>Cài đặt bảng tin của từng người: loại tin đã tắt, người đã ẩn, tin đã xem.</td></tr>
+          <tr><td>88</td><td><code>game_rng_log</code></td><td>Góc Pet (game)</td><td><code>id</code> (PK)<br><code>user_id</code> → <code>users</code></td><td>Nhật ký mỗi lần quay nở trứng kèm bảng tỉ lệ đã dùng (kiểm tra lại kết quả ngẫu nhiên, BRD 17 BR-08). Chỉ admin.</td></tr>
+          <tr><td>89</td><td><code>game_pet_pairs</code></td><td>Góc Pet (game)</td><td><code>id</code> (PK)<br><code>requester_user_id</code> → <code>users</code><br><code>target_user_id</code> → <code>users</code></td><td>Ghép đôi pet mùa Noel giữa hai người chơi: lời mời chờ đồng ý, cặp đang ghép (cùng đi dạo, 30 ngày sinh một pet con) và cặp đã kết thúc. Chỉ module <code>src/modules/game</code> đọc/ghi.</td></tr>
         </tbody>
       </table>
 
       <details style="margin: 16px 0; border: 1px solid #cdd9f7; border-radius: 10px; background: #f8faff; padding: 12px 16px;">
         <summary style="cursor: pointer; font-weight: 700; font-size: 13.5px; color: var(--brand-600); outline: none; user-select: none;">
-          🔍 Bấm vào đây để xem chi tiết cột, kiểu dữ liệu, khoá PK/FK, ràng buộc &amp; index của 86 bảng
+          🔍 Bấm vào đây để xem chi tiết cột, kiểu dữ liệu, khoá PK/FK, ràng buộc &amp; index của 89 bảng
         </summary>
         <div style="margin-top: 16px;">
           <h4 style="color:var(--brand-700); margin:16px 0 6px; font-size:14px;">1. Xác thực &amp; phân quyền (13 bảng)</h4>
@@ -1477,7 +1481,7 @@
               <tr><td><code>applied_at</code></td><td><code>TIMESTAMPTZ</code></td><td>DEFAULT CURRENT_TIMESTAMP</td><td></td></tr>
             </tbody>
           </table>
-          <h4 style="color:var(--brand-700); margin:16px 0 6px; font-size:14px;">10. Popup &amp; Banner thông báo (5 bảng)</h4>
+          <h4 style="color:var(--brand-700); margin:16px 0 6px; font-size:14px;">10. Popup &amp; Banner thông báo (7 bảng)</h4>
           <p><strong>10.1. <code>ad_popups</code></strong></p>
           <table>
             <thead><tr><th>Cột</th><th>Kiểu dữ liệu</th><th>Khoá / Ràng buộc</th><th>Ghi chú</th></tr></thead>
@@ -1558,6 +1562,34 @@
             </tbody>
           </table>
           <ul style="font-size:12px; margin:4px 0 12px;"><li><code>CHECK (((code)::text = ANY ((ARRAY['FM-001'::character varying, 'FM-002'::character varying])::text[])))</code></li><li><code>CHECK (((priority &gt;= 1) AND (priority &lt;= 8)))</code></li></ul>
+          <p><strong>10.6. <code>shout_box_messages</code></strong></p>
+          <table>
+            <thead><tr><th>Cột</th><th>Kiểu dữ liệu</th><th>Khoá / Ràng buộc</th><th>Ghi chú</th></tr></thead>
+            <tbody>
+              <tr><td><code>id</code></td><td><code>BIGSERIAL</code></td><td>PRIMARY KEY</td><td></td></tr>
+              <tr><td><code>user_id</code></td><td><code>INT NOT NULL</code></td><td>FK → users(id)</td><td></td></tr>
+              <tr><td><code>user_name</code></td><td><code>TEXT NOT NULL</code></td><td>—</td><td></td></tr>
+              <tr><td><code>content</code></td><td><code>VARCHAR(100) NOT NULL</code></td><td>—</td><td></td></tr>
+              <tr><td><code>is_deleted</code></td><td><code>BOOLEAN NOT NULL</code></td><td>DEFAULT false</td><td></td></tr>
+              <tr><td><code>deleted_at</code></td><td><code>TIMESTAMPTZ</code></td><td>—</td><td></td></tr>
+              <tr><td><code>deleted_by</code></td><td><code>INT</code></td><td>FK → users(id)</td><td></td></tr>
+              <tr><td><code>created_at</code></td><td><code>TIMESTAMPTZ NOT NULL</code></td><td>DEFAULT now()</td><td></td></tr>
+              <tr><td><code>username</code></td><td><code>TEXT NOT NULL</code></td><td>DEFAULT ''::text</td><td></td></tr>
+              <tr><td><code>mentions</code></td><td><code>TEXT[] NOT NULL</code></td><td>DEFAULT '{}'::text[]</td><td></td></tr>
+              <tr><td><code>recalled_at</code></td><td><code>TIMESTAMPTZ</code></td><td>—</td><td></td></tr>
+            </tbody>
+          </table>
+          <ul style="font-size:12px; margin:4px 0 12px;"><li><code>CHECK (((char_length((content)::text) &gt;= 1) AND (char_length((content)::text) &lt;= 100)))</code></li><li>Index <code>idx_shout_box_messages_created_at</code>: <code>btree (created_at)</code></li><li>Index <code>idx_shout_box_messages_user_created</code>: <code>btree (user_id, created_at)</code></li></ul>
+          <p><strong>10.7. <code>shout_box_mention_flags</code></strong></p>
+          <table>
+            <thead><tr><th>Cột</th><th>Kiểu dữ liệu</th><th>Khoá / Ràng buộc</th><th>Ghi chú</th></tr></thead>
+            <tbody>
+              <tr><td><code>user_id</code></td><td><code>INT NOT NULL</code></td><td>PRIMARY KEY<br>FK → users(id)</td><td></td></tr>
+              <tr><td><code>message_id</code></td><td><code>BIGINT NOT NULL</code></td><td>PRIMARY KEY<br>FK → shout_box_messages(id)</td><td></td></tr>
+              <tr><td><code>created_at</code></td><td><code>TIMESTAMPTZ NOT NULL</code></td><td>DEFAULT now()</td><td></td></tr>
+            </tbody>
+          </table>
+          <ul style="font-size:12px; margin:4px 0 12px;"><li>Index <code>idx_shout_box_mention_flags_user_created</code>: <code>btree (user_id, created_at)</code></li></ul>
           <h4 style="color:var(--brand-700); margin:16px 0 6px; font-size:14px;">11. Bản tin (5 bảng)</h4>
           <p><strong>11.1. <code>news_letter_articles</code></strong></p>
           <table>
@@ -1802,7 +1834,7 @@
               <tr><td><code>updated_at</code></td><td><code>TIMESTAMPTZ</code></td><td>DEFAULT CURRENT_TIMESTAMP</td><td></td></tr>
             </tbody>
           </table>
-          <h4 style="color:var(--brand-700); margin:16px 0 6px; font-size:14px;">15. Góc Pet (game) (4 bảng)</h4>
+          <h4 style="color:var(--brand-700); margin:16px 0 6px; font-size:14px;">15. Góc Pet (game) (5 bảng)</h4>
           <p><strong>15.1. <code>game_player_states</code></strong></p>
           <table>
             <thead><tr><th>Cột</th><th>Kiểu dữ liệu</th><th>Khoá / Ràng buộc</th><th>Ghi chú</th></tr></thead>
@@ -1854,10 +1886,31 @@
             </tbody>
           </table>
           <ul style="font-size:12px; margin:4px 0 12px;"><li>Index <code>idx_game_rng_log_user</code>: <code>btree (user_id, created_at DESC)</code></li></ul>
+          <p><strong>15.5. <code>game_pet_pairs</code></strong></p>
+          <table>
+            <thead><tr><th>Cột</th><th>Kiểu dữ liệu</th><th>Khoá / Ràng buộc</th><th>Ghi chú</th></tr></thead>
+            <tbody>
+              <tr><td><code>id</code></td><td><code>BIGSERIAL</code></td><td>PRIMARY KEY</td><td></td></tr>
+              <tr><td><code>status</code></td><td><code>VARCHAR(10) NOT NULL</code></td><td>—</td><td></td></tr>
+              <tr><td><code>requester_user_id</code></td><td><code>INT NOT NULL</code></td><td>FK → users(id)</td><td></td></tr>
+              <tr><td><code>requester_pet_id</code></td><td><code>VARCHAR(80) NOT NULL</code></td><td>—</td><td></td></tr>
+              <tr><td><code>target_user_id</code></td><td><code>INT NOT NULL</code></td><td>FK → users(id)</td><td></td></tr>
+              <tr><td><code>target_pet_id</code></td><td><code>VARCHAR(80) NOT NULL</code></td><td>—</td><td></td></tr>
+              <tr><td><code>requested_on</code></td><td><code>DATE NOT NULL</code></td><td>—</td><td></td></tr>
+              <tr><td><code>started_on</code></td><td><code>DATE</code></td><td>—</td><td></td></tr>
+              <tr><td><code>next_birth_on</code></td><td><code>DATE</code></td><td>—</td><td></td></tr>
+              <tr><td><code>births_count</code></td><td><code>INT NOT NULL</code></td><td>DEFAULT 0</td><td></td></tr>
+              <tr><td><code>ended_on</code></td><td><code>DATE</code></td><td>—</td><td></td></tr>
+              <tr><td><code>ended_by</code></td><td><code>VARCHAR(20)</code></td><td>—</td><td></td></tr>
+              <tr><td><code>created_at</code></td><td><code>TIMESTAMPTZ NOT NULL</code></td><td>DEFAULT now()</td><td></td></tr>
+              <tr><td><code>updated_at</code></td><td><code>TIMESTAMPTZ NOT NULL</code></td><td>DEFAULT now()</td><td></td></tr>
+            </tbody>
+          </table>
+          <ul style="font-size:12px; margin:4px 0 12px;"><li><code>CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'active'::character varying, 'ended'::character varying])::text[])))</code></li><li><code>CHECK ((requester_user_id &lt;&gt; target_user_id))</code></li><li>Index <code>idx_game_pet_pairs_open</code>: <code>btree (status) WHERE ((status)::text &lt;&gt; 'ended'::text)</code></li><li>Index <code>idx_game_pet_pairs_requester</code>: <code>btree (requester_user_id)</code></li><li>Index <code>idx_game_pet_pairs_target</code>: <code>btree (target_user_id)</code></li></ul>
         </div>
       </details>
 
-      <p><strong>Danh sách 75 khoá ngoại</strong> (bảng con → bảng cha):</p>
+      <p><strong>Danh sách 81 khoá ngoại</strong> (bảng con → bảng cha):</p>
       <table>
         <thead><tr><th>Bảng con</th><th>Cột</th><th>Tham chiếu</th><th>ON DELETE</th></tr></thead>
         <tbody>
@@ -1879,6 +1932,8 @@
           <tr><td><code>float_message_settings</code></td><td><code>updated_by_user_id</code></td><td><code>users(id)</code></td><td>SET NULL</td></tr>
           <tr><td><code>game_feed</code></td><td><code>actor_user_id</code></td><td><code>users(id)</code></td><td>CASCADE</td></tr>
           <tr><td><code>game_feed_prefs</code></td><td><code>user_id</code></td><td><code>users(id)</code></td><td>CASCADE</td></tr>
+          <tr><td><code>game_pet_pairs</code></td><td><code>requester_user_id</code></td><td><code>users(id)</code></td><td>CASCADE</td></tr>
+          <tr><td><code>game_pet_pairs</code></td><td><code>target_user_id</code></td><td><code>users(id)</code></td><td>CASCADE</td></tr>
           <tr><td><code>game_player_states</code></td><td><code>user_id</code></td><td><code>users(id)</code></td><td>CASCADE</td></tr>
           <tr><td><code>game_rng_log</code></td><td><code>user_id</code></td><td><code>users(id)</code></td><td>CASCADE</td></tr>
           <tr><td><code>import_admission_settings</code></td><td><code>updated_by_user_id</code></td><td><code>users(id)</code></td><td>SET NULL</td></tr>
@@ -1914,6 +1969,10 @@
           <tr><td><code>scoring_rule_group_rules</code></td><td><code>group_id</code></td><td><code>scoring_rule_groups(id)</code></td><td>CASCADE</td></tr>
           <tr><td><code>scoring_rule_groups</code></td><td><code>updated_by_user_id</code></td><td><code>users(id)</code></td><td>SET NULL</td></tr>
           <tr><td><code>scoring_rule_settings</code></td><td><code>updated_by_user_id</code></td><td><code>users(id)</code></td><td>SET NULL</td></tr>
+          <tr><td><code>shout_box_mention_flags</code></td><td><code>message_id</code></td><td><code>shout_box_messages(id)</code></td><td>CASCADE</td></tr>
+          <tr><td><code>shout_box_mention_flags</code></td><td><code>user_id</code></td><td><code>users(id)</code></td><td>CASCADE</td></tr>
+          <tr><td><code>shout_box_messages</code></td><td><code>deleted_by</code></td><td><code>users(id)</code></td><td>NO ACTION</td></tr>
+          <tr><td><code>shout_box_messages</code></td><td><code>user_id</code></td><td><code>users(id)</code></td><td>CASCADE</td></tr>
           <tr><td><code>sso_auth_codes</code></td><td><code>api_key_id</code></td><td><code>api_keys(id)</code></td><td>CASCADE</td></tr>
           <tr><td><code>sso_auth_codes</code></td><td><code>user_id</code></td><td><code>users(id)</code></td><td>CASCADE</td></tr>
           <tr><td><code>system_suspension_settings</code></td><td><code>updated_by_user_id</code></td><td><code>users(id)</code></td><td>SET NULL</td></tr>

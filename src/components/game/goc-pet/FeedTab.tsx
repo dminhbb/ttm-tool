@@ -4,6 +4,7 @@ import * as React from 'react';
 import { EyeSlash, LockSimple } from '@phosphor-icons/react';
 import { formatDateVi } from '@/modules/game/domain/dates';
 import { FEED_TYPE_LABEL, PUBLIC_FEED_TYPES } from '@/modules/game/domain/feed';
+import { NOEL_ITEM_INFO } from '@/modules/game/domain/noel';
 import { RARITY_LABEL, levelName, rarityOf } from '@/modules/game/domain/species';
 import type { FeedEntryView, GameFeedResponse } from '@/modules/game/contract';
 import { gameApi } from '../game-api';
@@ -17,13 +18,26 @@ function describe(item: FeedEntryView, mine: boolean): string {
   const p = item.payload; const pet = p.pet ? petLabel(p.pet) : '';
   switch (item.type) {
     case 'hatch': return `${mine ? 'Bạn' : item.actorName} vừa ấp nở ${pet}!`;
-    case 'legend': return `${pet} của ${mine ? 'bạn' : item.actorName} đã lên Huyền thoại ✨`;
+    case 'legend': return p.pet && p.pet.level < 5
+      ? `${pet} của ${mine ? 'bạn' : item.actorName} đã lên Lv${p.pet.level} ${levelName(p.pet.level)} 🎉`
+      : `${pet} của ${mine ? 'bạn' : item.actorName} đã lên Huyền thoại ✨`;
     case 'egg_spoiled': return `Trứng của bạn thối rồi 🥚💨 (bộ sưu tập: ${p.rottenEggs ?? 1} quả).`;
     case 'egg_shielded': return '🛡️ Khiên trứng đã cứu quả trứng của bạn.';
     case 'pet_hungry': return `😢 ${pet} đang đói.`;
     case 'pet_away': return `🎒 ${pet} đã bỏ nhà đi tìm chủ chăm hơn.`;
     case 'pet_returned': return `🏠 ${pet} đã về nhà.`;
     case 'pet_dead': return `🌈 ${pet} đã lên thiên đường pet${p.reason === 'second_starvation' ? ' (bị bỏ đói lần thứ hai)' : ' (không được gọi về kịp)'}.`;
+    case 'noel_ticket': return p.wasted ? '🎁 Đủ chuỗi ngày vào TTM nhưng bạn đang giữ 1 lượt quay quà Noel rồi nên lượt mới bị bỏ.' : '🎁 Bạn nhận 1 lượt quay quà Noel.';
+    case 'noel_drawn': if (p.outcome === 'missed') return '🍀 Lượt quay quà Noel: chúc bạn may mắn lần sau.';
+      return p.item ? (p.outcome === 'skipped'
+      ? `${NOEL_ITEM_INFO[p.item].emoji} Bạn quay trúng ${NOEL_ITEM_INFO[p.item].name} nhưng bé nào cũng có rồi nên bỏ qua.`
+      : `${NOEL_ITEM_INFO[p.item].emoji} Bạn quay trúng ${NOEL_ITEM_INFO[p.item].name}.`) : '';
+    case 'noel_attached': return p.item ? `${NOEL_ITEM_INFO[p.item].emoji} ${pet} đã mặc ${NOEL_ITEM_INFO[p.item].name}.` : '';
+    case 'noel_expired': return '🎄 Mùa Noel đã hết: đồ Noel, lượt quay và món quà chưa gắn đã biến mất.';
+    case 'pet_born': return p.gifted
+      ? `🍼 Cặp đôi của bạn sinh ${pet}, bé về với chủ của bạn đời.`
+      : `🍼 Cặp đôi của bạn sinh ${pet}. Bé đang ngủ đông trong bộ sưu tập của bạn.`;
+    case 'pair_birth_skipped': return '🍼 Đến kỳ sinh pet con nhưng cả hai bộ sưu tập đều đủ 5 pet nên lần này chưa có bé mới.';
     default: return '';
   }
 }
@@ -112,7 +126,7 @@ function FeedSettings({ feed, onCommand }: { feed: GameFeedResponse; onCommand: 
           </ul>
         )}
       </div>
-      <p className="rounded-xl bg-[var(--gp-soft)] p-2 text-xs text-[var(--gp-muted)]">🔒 Trứng thối, pet đói, bỏ nhà, tèo của bạn chỉ mình bạn thấy. Mọi người chỉ thấy tin nở trứng và pet lên Huyền thoại.</p>
+      <p className="rounded-xl bg-[var(--gp-soft)] p-2 text-xs text-[var(--gp-muted)]">🔒 Trứng thối, pet đói, bỏ nhà, tèo của bạn chỉ mình bạn thấy. Mọi người chỉ thấy tin nở trứng và tin pet lên level.</p>
     </aside>
   );
 }

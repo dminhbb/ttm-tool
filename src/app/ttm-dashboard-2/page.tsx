@@ -539,7 +539,7 @@ export default function TtmDashboard2Page() {
       ratioLine: `Tỷ lệ trong L03: ${pct(l4a, l3)}`,
       rule: 'Các Epic thuộc L03 đã có R4G Date.',
       formula: <>L04a = L05aa ({fmt(passCount)}) + L05ab ({fmt(lateCount)}) + L05ac ({fmt(notScoredCount)})<br />= <b>{fmt(l4a)} Epic</b></>,
-      drill: { alert: 'TTM_ELIGIBLE_IN_SCOPE', count: l4a, label: `Xem ${fmt(l4a)} Epic hoàn thành`, title: `Danh sách Epic - L04a (${name('L04a')})` },
+      drill: { alert: 'TTM_ELIGIBLE_IN_SCOPE', count: l4a, label: `Xem ${fmt(l4a)} Epic Ready for Golive`, title: `Danh sách Epic - L04a (${name('L04a')})` },
       buttonClass: 'bg-status-success hover:bg-status-success',
     },
     L05aa: {
@@ -649,7 +649,7 @@ export default function TtmDashboard2Page() {
       <div className="flex items-center gap-2 min-w-0">
         <span className={`size-2.5 shrink-0 rounded-full ${panel === 'COMPLETED' ? 'bg-status-success' : 'bg-status-warning'}`}></span>
         <h3 className="text-xs md:text-sm font-bold uppercase tracking-wide text-fb-text-primary truncate">
-          {panel === 'COMPLETED' ? 'Panel 2: Epic hoàn thành (có R4G Date)' : 'Panel 3: Epic chưa hoàn thành (chưa có R4G Date)'}
+          {panel === 'COMPLETED' ? 'Panel 2: Ready for Golive (có R4G Date)' : 'Panel 3: Epic chưa hoàn thành (chưa có R4G Date)'}
         </h3>
       </div>
 
@@ -992,7 +992,7 @@ export default function TtmDashboard2Page() {
             </div>
             <div className="flex items-center gap-1.5 text-[11px] text-fb-text-placeholder bg-fb-surface-muted px-2.5 py-1 rounded-lg border border-fb-border">
               <Info className="size-3.5 text-fb-blue shrink-0" weight="bold" />
-              <span>Bấm vào tiêu chí để xem công thức • <strong>Hoàn thành / Chưa hoàn thành</strong>: bấm lần 1 mở phễu chi tiết, bấm lần 2 xem công thức</span>
+              <span>Bấm vào tiêu chí để xem công thức • <strong>Ready for Golive / Chưa hoàn thành</strong>: bấm lần 1 mở phễu chi tiết, bấm lần 2 xem công thức</span>
             </div>
           </div>
 
@@ -1031,7 +1031,7 @@ export default function TtmDashboard2Page() {
                 fontMain={20}
                 onOpenDetail={() => openLayerDetail('L03')}
               />
-              {/* L04: L04a Epic hoàn thành | L04b Epic chưa hoàn thành */}
+              {/* L04: L04a Ready for Golive | L04b Epic chưa hoàn thành */}
               <SplitLayer
                 top={{ cx: 220, cy: 305, rx: 70, ry: 9 }}
                 bottom={{ cx: 220, cy: 385, rx: 42, ry: 6 }}
@@ -1042,7 +1042,7 @@ export default function TtmDashboard2Page() {
                 segments={[
                   {
                     key: '4a', count: l4a, alwaysShow: true, fill: '#0284c7', lidFill: '#0369a1', calloutColor: '#0369a1',
-                    main: fmt(l4a), sub: 'Hoàn thành', ariaLabel: `L04a — ${l4a} Epic hoàn thành: bấm để mở Panel 2, bấm lần nữa để xem Chi tiết layer`,
+                    main: fmt(l4a), sub: 'Ready for Golive', ariaLabel: `L04a — ${l4a} Epic Ready for Golive: bấm để mở Panel 2, bấm lần nữa để xem Chi tiết layer`,
                     active: activeRightPanel === 'COMPLETED', dimmed: activeRightPanel === 'IN_PROGRESS',
                     onActivate: () => activateSplitLayer('COMPLETED', 'L04a'),
                     onOpenDetail: () => openLayerDetail('L04a'),
@@ -1091,12 +1091,12 @@ export default function TtmDashboard2Page() {
                 <>
                   <span>Đang mở phễu chi tiết:</span>
                   <span className={`px-2 py-0.5 rounded-full font-bold text-[11px] ${activeRightPanel === 'COMPLETED' ? 'bg-fb-blue-soft text-fb-blue' : 'bg-status-warning-soft text-status-warning'}`}>
-                    {activeRightPanel === 'COMPLETED' ? 'Epic hoàn thành (Panel 2)' : 'Epic chưa hoàn thành (Panel 3)'}
+                    {activeRightPanel === 'COMPLETED' ? 'Ready for Golive (Panel 2)' : 'Epic chưa hoàn thành (Panel 3)'}
                   </span>
                 </>
               ) : (
                 <span className="text-fb-blue italic">
-                  Bấm vào Hoàn thành / Chưa hoàn thành để mở phễu chi tiết
+                  Bấm vào Ready for Golive / Chưa hoàn thành để mở phễu chi tiết
                 </span>
               )}
             </div>
@@ -1131,7 +1131,7 @@ export default function TtmDashboard2Page() {
                           fill="#0284c7"
                           lidFill="#0369a1"
                           count={l4a}
-                          label="Epic hoàn thành"
+                          label="Ready for Golive"
                           labelColor="#e0f2fe"
                           fontMain={21}
                           onOpenDetail={() => openLayerDetail('L04a')}

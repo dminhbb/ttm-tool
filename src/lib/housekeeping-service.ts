@@ -4,6 +4,7 @@ import { runScheduledDataLayerRetention } from '@/lib/data-layer-retention-servi
 import { recordHistoryProvenExemptions } from '@/lib/denied-import-service';
 import { purgeExpiredUsageStats } from '@/lib/usage-stats-service';
 import { VISIT_DETAIL_WINDOW_DAYS } from '@/lib/visit-counter-types';
+import { SHOUT_BOX_RETENTION_DAYS } from '@/lib/shout-box';
 
 /** audit_logs rows older than this many days are deleted (owner decision 2026-10-24: 90; 2026-10-26: 180 — the
  * trail of permanent deletions (EPIC_DELETION, DENIED_IMPORT_REMOVE…) must outlive a quarter). */
@@ -16,6 +17,8 @@ export interface HousekeepingResult {
   importBatchesDeleted: number;
   issueVersionsDeleted: number;
   expiredSessionsDeleted: number;
+  /** Shout box messages older than SHOUT_BOX_RETENTION_DAYS (REQ-20261211-01). */
+  shoutBoxMessagesDeleted: number;
   visitLogsRolledUp: number;
 }
 
@@ -65,13 +68,19 @@ async function purgeOldAuditLogs(): Promise<number> {
   return result.rowCount ?? 0;
 }
 
+/** Shout box retention (owner 2026-12-11, REQ-20261211-01): keep only the last 30 days of chat. */
+async function purgeOldShoutBoxMessages(): Promise<number> {
+  const result = await pool.query(`DELETE FROM shout_box_messages WHERE created_at < CURRENT_TIMESTAMP - ($1::int * INTERVAL '1 day');`, [SHOUT_BOX_RETENTION_DAYS]);
+  return result.rowCount ?? 0;
+}
+
 /**
  * The app's "dọn dẹp" job. There is no scheduler, so it runs once per Vietnam calendar day from the
  * daily cache run (runDailyCacheRefresh). Every step is an independent, idempotent delete: one
  * failing never blocks the others, and the next day simply retries. Never throws.
  */
 export async function runDailyHousekeeping(): Promise<HousekeepingResult> {
-  const result: HousekeepingResult = { admissionExemptionsRecorded: 0, auditLogsDeleted: 0, expiredSessionsDeleted: 0, importBatchesDeleted: 0, issueVersionsDeleted: 0, visitLogsRolledUp: 0 };
+  const result: HousekeepingResult = { admissionExemptionsRecorded: 0, auditLogsDeleted: 0, expiredSessionsDeleted: 0, importBatchesDeleted: 0, issueVersionsDeleted: 0, shoutBoxMessagesDeleted: 0, visitLogsRolledUp: 0 };
   const steps: [string, () => Promise<void>][] = [
     ['auth_sessions', async () => { result.expiredSessionsDeleted = await purgeExpiredSessions(); }],
     ['visit_logs', async () => { result.visitLogsRolledUp = await rollUpOldVisitLogs(); }],
@@ -91,6 +100,8 @@ export async function runDailyHousekeeping(): Promise<HousekeepingResult> {
     ['user_usage_daily_stats', async () => { await purgeExpiredUsageStats(); }],
     // "Bản tin": images uploaded in the editor but never saved with an article (older than a day).
     ['news_letter_images', async () => { await purgeOrphanNewsLetterImages(); }],
+    // "Shout box": drop chat messages older than 30 days (REQ-20261211-01).
+    ['shout_box_messages', async () => { result.shoutBoxMessagesDeleted = await purgeOldShoutBoxMessages(); }],
   ];
   for (const [name, run] of steps) {
     try {

@@ -1,15 +1,92 @@
 import 'server-only';
 import pool from '@/lib/db';
+import type { PoolClient } from 'pg';
 import type { FeedItem, FeedPrefs } from '../domain/feed';
+import type { PairRecord, PairStatus } from '../domain/pairing';
 import type { PlayerState } from '../domain/types';
-import type { FeedDraft, GameStore, PlayerRecord, RngLogDraft } from '../application/game-store';
+import type { FeedDraft, GameStore, GameTx, PlayerRecord, RngLogDraft } from '../application/game-store';
 
 interface StateRow { state: PlayerState; lastHeartbeatMs: string | null }
 interface FeedRow { id: string; actorUserId: number; type: FeedItem['type']; visibility: FeedItem['visibility']; eventDate: string; payload: FeedItem['payload'] }
+interface PairRow {
+  id: string; status: PairStatus; requesterId: number; requesterPetId: string; targetId: number; targetPetId: string;
+  requestedOn: string; startedOn: string | null; nextBirthOn: string | null; birthsCount: number; endedOn: string | null; endedBy: string | null;
+}
 
-/** Postgres store over the tables of db/migrations/20261207_game_pet.sql (GAME_STORE=db). */
+const PAIR_COLUMNS = `id::text AS id, status, requester_user_id AS "requesterId", requester_pet_id AS "requesterPetId",
+  target_user_id AS "targetId", target_pet_id AS "targetPetId", requested_on::text AS "requestedOn", started_on::text AS "startedOn",
+  next_birth_on::text AS "nextBirthOn", births_count AS "birthsCount", ended_on::text AS "endedOn", ended_by AS "endedBy"`;
+
+/** Held for the whole pairing transaction, so two pairing commands never run at the same time. */
+const PAIR_LOCK_KEY = 20_261_210;
+
+const toPair = (row: PairRow): PairRecord => ({
+  id: row.id, status: row.status, requesterId: String(row.requesterId), requesterPetId: row.requesterPetId,
+  targetId: String(row.targetId), targetPetId: row.targetPetId, requestedOn: row.requestedOn, startedOn: row.startedOn,
+  nextBirthOn: row.nextBirthOn, birthsCount: row.birthsCount, endedOn: row.endedOn, endedBy: row.endedBy,
+});
+
+async function upsertPlayer(db: Pick<PoolClient, 'query'>, userId: string, record: PlayerRecord): Promise<void> {
+  await db.query(
+    `INSERT INTO game_player_states (user_id, state, last_heartbeat_at, updated_at)
+     VALUES ($1, $2::jsonb, $3, now())
+     ON CONFLICT (user_id) DO UPDATE SET state = EXCLUDED.state, last_heartbeat_at = EXCLUDED.last_heartbeat_at, updated_at = now();`,
+    [Number(userId), JSON.stringify(record.state), record.lastHeartbeatAt === null ? null : new Date(record.lastHeartbeatAt).toISOString()],
+  );
+}
+
+/** Postgres store over the tables of db/migrations/20261207_game_pet.sql and 20261210_game_pet_pairs.sql (GAME_STORE=db). */
 export class PgGameStore implements GameStore {
   readonly kind = 'db' as const;
+
+  async listOpenPairs(): Promise<PairRecord[]> {
+    const r = await pool.query<PairRow>(`SELECT ${PAIR_COLUMNS} FROM game_pet_pairs WHERE status <> 'ended' ORDER BY id;`);
+    return r.rows.map(toPair);
+  }
+
+  async transact<T>(fn: (tx: GameTx) => Promise<T>): Promise<T> {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock($1);', [PAIR_LOCK_KEY]);
+      const tx: GameTx = {
+        openPairs: async () => (await client.query<PairRow>(`SELECT ${PAIR_COLUMNS} FROM game_pet_pairs WHERE status <> 'ended' ORDER BY id;`)).rows.map(toPair),
+        savePair: async (pair) => {
+          if (!pair.id) {
+            const inserted = await client.query<{ id: string }>(
+              `INSERT INTO game_pet_pairs (status, requester_user_id, requester_pet_id, target_user_id, target_pet_id, requested_on)
+               VALUES ($1, $2, $3, $4, $5, $6) RETURNING id::text AS id;`,
+              [pair.status, Number(pair.requesterId), pair.requesterPetId, Number(pair.targetId), pair.targetPetId, pair.requestedOn],
+            );
+            return { ...pair, id: inserted.rows[0].id };
+          }
+          await client.query(
+            `UPDATE game_pet_pairs SET status = $2, started_on = $3, next_birth_on = $4, births_count = $5, ended_on = $6, ended_by = $7, updated_at = now()
+             WHERE id = $1;`,
+            [Number(pair.id), pair.status, pair.startedOn, pair.nextBirthOn, pair.birthsCount, pair.endedOn, pair.endedBy],
+          );
+          return pair;
+        },
+        loadPlayer: async (userId) => {
+          const found = await client.query<StateRow>(
+            `SELECT state, (extract(epoch FROM last_heartbeat_at) * 1000)::bigint::text AS "lastHeartbeatMs" FROM game_player_states WHERE user_id = $1 FOR UPDATE;`,
+            [Number(userId)],
+          );
+          const row = found.rows[0];
+          return row ? { state: row.state, lastHeartbeatAt: row.lastHeartbeatMs === null ? null : Number(row.lastHeartbeatMs) } : null;
+        },
+        savePlayer: (userId, record) => upsertPlayer(client, userId, record),
+      };
+      const result = await fn(tx);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
 
   async mutatePlayer<T>(userId: string, fn: (current: PlayerRecord | null) => { record: PlayerRecord; result: T }): Promise<T> {
     const client = await pool.connect();
@@ -24,12 +101,7 @@ export class PgGameStore implements GameStore {
         ? { state: row.state, lastHeartbeatAt: row.lastHeartbeatMs === null ? null : Number(row.lastHeartbeatMs) }
         : null;
       const { record, result } = fn(current);
-      await client.query(
-        `INSERT INTO game_player_states (user_id, state, last_heartbeat_at, updated_at)
-         VALUES ($1, $2::jsonb, $3, now())
-         ON CONFLICT (user_id) DO UPDATE SET state = EXCLUDED.state, last_heartbeat_at = EXCLUDED.last_heartbeat_at, updated_at = now();`,
-        [Number(userId), JSON.stringify(record.state), record.lastHeartbeatAt === null ? null : new Date(record.lastHeartbeatAt).toISOString()],
-      );
+      await upsertPlayer(client, userId, record);
       await client.query('COMMIT');
       return result;
     } catch (error) {

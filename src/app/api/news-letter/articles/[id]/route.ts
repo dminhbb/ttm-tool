@@ -4,7 +4,7 @@ import { newsLetterErrorResponse, viewerOf } from '@/lib/news-letter/http';
 import { articleRefToId, deleteNewsLetterArticle, getNewsLetterArticleForEdit, updateNewsLetterArticle } from '@/lib/news-letter/service';
 import type { NewsLetterArticleInput } from '@/lib/news-letter/types';
 
-/** One article in the editor — SUPERADMIN, and only an article they may see (another author's draft is "not found").
+/** One article in the editor — SUPERADMIN/ADMIN, and only an article they may see (another author's draft is "not found").
  * The `id` segment is a numeric id or a slug (owner 2026-11-20). */
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -16,7 +16,7 @@ async function idOf(context: RouteContext): Promise<number | null> {
 
 export async function GET(request: NextRequest, context: RouteContext) {
   try {
-    const user = await requireUser(request, ['SUPERADMIN']);
+    const user = await requireUser(request, ['SUPERADMIN', 'ADMIN']);
     const id = await idOf(context);
     if (!id) return BAD_ID();
     return NextResponse.json({ article: await getNewsLetterArticleForEdit(viewerOf(user), id) });
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
 export async function PUT(request: NextRequest, context: RouteContext) {
   try {
-    const user = await requireUser(request, ['SUPERADMIN']);
+    const user = await requireUser(request, ['SUPERADMIN', 'ADMIN']);
     const id = await idOf(context);
     if (!id) return BAD_ID();
     const body = (await request.json().catch(() => ({}))) as NewsLetterArticleInput;
@@ -39,7 +39,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
 export async function DELETE(request: NextRequest, context: RouteContext) {
   try {
-    const user = await requireUser(request, ['SUPERADMIN']);
+    const user = await requireUser(request, ['SUPERADMIN', 'ADMIN']);
     const id = await idOf(context);
     if (!id) return BAD_ID();
     await deleteNewsLetterArticle(viewerOf(user), id);

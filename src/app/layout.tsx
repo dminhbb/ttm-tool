@@ -3,6 +3,7 @@ import localFont from 'next/font/local';
 import './globals.css';
 import { AppShell } from '@/components/layout/AppShell';
 import { THEME_BRAND_INIT_SCRIPT } from '@/lib/theme-brand';
+import { NOEL_BORDER_SCRIPT } from '@/lib/noel-border';
 
 /**
  * Averta Std CY — font brand của IAS Design System, self-hosted.
@@ -84,6 +85,8 @@ export default function RootLayout({
             paint — without this, every load would flash the default theme before React hydrates
             and can re-apply it. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_BRAND_INIT_SCRIPT }} />
+        {/* Viền sọc đỏ trắng Noel toàn trang, tự bật trong khoảng [10/12/2026, 1/1/2027) (REQ-20261210-04). */}
+        <script dangerouslySetInnerHTML={{ __html: NOEL_BORDER_SCRIPT }} />
       </head>
       {/* `font-sans` đã được BỎ khỏi đây (sửa 2026-10-10).
           Nó là class selector (specificity 0-1-0) nên đè `body { font-family: ... }` trong

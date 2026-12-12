@@ -1,4 +1,45 @@
-import type { Species } from './types';
+import type { IsoDate } from './dates';
+import type { NoelItem, Species, Variant } from './types';
+
+/**
+ * A one-off gift from the product owner to one account (REQ-20261210-02). Applied once, at the account's first
+ * login from `fromMs` (SERVER time), then remembered in `PlayerState.ownerGiftsClaimed`. Not shown anywhere in the game.
+ */
+export interface OwnerGift {
+  /** Stored in the player state once given. Never reuse or rename an id that has shipped. */
+  id: string;
+  /** Login: the e-mail part before "@". */
+  username: string;
+  fromMs: number;
+  /** Throws away any egg and hatches this pet at once (the egg rules are skipped, but never while a pet is being raised). */
+  hatch?: { species: Species; variant: Variant; name?: string };
+  /** Makes sure the player holds 1 Noel draw ticket (still max 1). The draw result stays random. */
+  noelTicket?: boolean;
+}
+
+/** Christmas programme (REQ-20261209-01): a login streak gives draw tickets, pets can be paired for a monthly baby. */
+export interface NoelConfig {
+  /** First and last day of the programme (Vietnam dates, both inclusive). Items vanish when `endOn` closes. */
+  startOn: IsoDate;
+  endOn: IsoDate;
+  /** Working-day logins in a row that give one draw ticket (same rule as Tarot). */
+  streakDays: number;
+  /** One free ticket at the player's first login inside the event (owner 2026-12-09). */
+  welcomeTicket: boolean;
+  /** Chance in percent of "Chúc bạn may mắn lần sau" (no accessory). `missPct` + every `odds` value = 100. */
+  missPct: number;
+  /** Chance of each accessory in percent. */
+  odds: Record<NoelItem, number>;
+  /**
+   * Fixed results set by the owner (2026-12-09): the player whose login (e-mail part before "@") is `username` gets
+   * `item` on their `drawNumber`-th draw instead of a roll. Not shown anywhere in the game.
+   */
+  forcedDraws: Array<{ username: string; drawNumber: number; item: NoelItem }>;
+  /** Calendar days a pair must stay together for each baby. */
+  birthIntervalDays: number;
+  /** "What's new" popup is offered from this SERVER time on (epoch ms) until `endOn`, once per player (REQ-20261209-02). */
+  popupFromMs: number;
+}
 
 /** Every tunable number of the game (BRD `brd/17-game-pet.md` §13). Phase 1 keeps it in code. */
 export interface GameConfig {
@@ -7,9 +48,12 @@ export interface GameConfig {
   heartbeatSeconds: number;
   activityWindowSeconds: number;
   hatchDays: number;
+  /** Collection size: every living pet counts (raising, away, frozen, max level). REQ-20261203-10. */
   maxPets: number;
-  /** Meals needed to reach level 1, 2, 3 ... (first entry is always 0). */
-  levelThresholds: number[];
+  /** Consecutive fed working days needed to go from level N to N+1 (index 0 = Lv1 → Lv2). REQ-20261203-10. */
+  levelUpDays: number[];
+  /** Lowest level at which the raised pet can be frozen to make room for a new egg. */
+  freezeMinLevel: number;
   recallWindowWorkdays: number;
   recallValidDays: number;
   tarotStreakDays: number;
@@ -25,16 +69,20 @@ export interface GameConfig {
   petNameMaxLength: number;
   /** Launch popup is offered from this SERVER time on (epoch ms). Owner 2026-12-02: 10:43 02/12/2026 (VN). */
   introPopupFromMs: number;
+  noel: NoelConfig;
+  ownerGifts: OwnerGift[];
 }
 
 export const DEFAULT_CONFIG: GameConfig = {
-  validMinutes: 10,
+  // Owner 2026-12-10 (REQ-20261210-03): a valid day needs 5 minutes of real use (was 10).
+  validMinutes: 5,
   dailyCapMinutes: 60,
   heartbeatSeconds: 30,
   activityWindowSeconds: 60,
-  hatchDays: 5,
-  maxPets: 3,
-  levelThresholds: [0, 3, 10, 21, 40],
+  hatchDays: 3,
+  maxPets: 5,
+  levelUpDays: [3, 5, 7, 9],
+  freezeMinLevel: 3,
   recallWindowWorkdays: 3,
   recallValidDays: 2,
   tarotStreakDays: 3,
@@ -63,8 +111,36 @@ export const DEFAULT_CONFIG: GameConfig = {
   petNameMaxLength: 20,
   // 2026-12-02 10:43 Vietnam time (UTC+7). Owner 2026-12-02 22:45: moved from 00:01 03/12 to show at once for acceptance.
   introPopupFromMs: Date.UTC(2026, 11, 2, 3, 43, 0),
+  // Owner 2026-12-09: Noel 2026 runs 10/12 to 25/12; a free ticket at the first login, then 1 per 2 working-day logins in a
+  // row; 32% "better luck next time", 32% hat, 32% scarf, 4% sleigh; a baby every 30 days.
+  noel: {
+    startOn: '2026-12-10',
+    endOn: '2026-12-25',
+    streakDays: 2,
+    welcomeTicket: true,
+    missPct: 32,
+    odds: { hat: 32, scarf: 32, sleigh: 4 },
+    forcedDraws: [{ username: 'dunglq1', drawNumber: 2, item: 'sleigh' }],
+    birthIntervalDays: 30,
+    // Owner 2026-12-09: announce the update to whoever signs in from 06:00 10/12/2026 Vietnam time (UTC+7).
+    popupFromMs: Date.UTC(2026, 11, 9, 23, 0, 0),
+  },
+  // Owner 2026-12-10 (REQ-20261210-02): maiptp and linhtm10 have no pet yet. At the next login their egg is replaced by
+  // one that hatches at once (maiptp: "Trâu điên", a Trâu đen renamed; linhtm10: Khỉ đột), and from 10:30 10/12/2026
+  // Vietnam time (UTC+7) their next login gives 1 Noel draw ticket.
+  ownerGifts: [
+    { id: '20261210-maiptp-hatch', username: 'maiptp', fromMs: 0, hatch: { species: 'ox', variant: 'den', name: 'Trâu điên' } },
+    { id: '20261210-linhtm10-hatch', username: 'linhtm10', fromMs: 0, hatch: { species: 'monkey', variant: 'dot' } },
+    { id: '20261210-maiptp-noel', username: 'maiptp', fromMs: Date.UTC(2026, 11, 10, 3, 30, 0), noelTicket: true },
+    { id: '20261210-linhtm10-noel', username: 'linhtm10', fromMs: Date.UTC(2026, 11, 10, 3, 30, 0), noelTicket: true },
+  ],
 };
 
 export function maxLevel(config: GameConfig): number {
-  return config.levelThresholds.length;
+  return config.levelUpDays.length + 1;
+}
+
+/** Consecutive fed days needed to leave `level`, or null at max level. */
+export function daysToNextLevel(level: number, config: GameConfig): number | null {
+  return config.levelUpDays[level - 1] ?? null;
 }

@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { displayName, levelName } from '@/modules/game/domain/species';
-import type { Species, Variant } from '@/modules/game/contract';
+import type { NoelItem, Species, Variant } from '@/modules/game/contract';
 import { eggSvg, petSvg } from './pet-art-svg';
 
 export interface PetArtProps {
@@ -14,11 +14,17 @@ export interface PetArtProps {
   className?: string;
   /** Accessible label; defaults to name + level. Pass '' to hide it from screen readers. */
   label?: string;
+  /** Christmas accessories worn by the pet (REQ-20261209-01). */
+  noelItems?: readonly NoelItem[];
 }
 
 /** Pet drawing (SVG built from constants only, see pet-art-svg.ts). Hungry pets are paler with a tear. */
-export function PetArt({ species, variant, level, mood = 'happy', crop = false, className = '', label }: PetArtProps) {
-  const svg = React.useMemo(() => petSvg({ species, variant, level, crop }), [species, variant, level, crop]);
+export function PetArt({ species, variant, level, mood = 'happy', crop = false, className = '', label, noelItems }: PetArtProps) {
+  const itemsKey = (noelItems ?? []).join(',');
+  const svg = React.useMemo(
+    () => petSvg({ species, variant, level, crop, noelItems: itemsKey ? (itemsKey.split(',') as NoelItem[]) : undefined }),
+    [species, variant, level, crop, itemsKey],
+  );
   const aria = label ?? `${displayName(species, variant)}, level ${level} ${levelName(level)}${mood === 'hungry' ? ', đang đói' : ''}`;
   const a11y = aria ? { role: 'img', 'aria-label': aria } : { 'aria-hidden': true };
   return (

@@ -132,7 +132,7 @@ function FailTable({ items, jiraViewIssueBaseUrl, offset, onOpenEpic, onOpenRevi
             <th className="w-7 border-r border-fb-border px-2 py-1.5 text-center">STT</th>
             <SortHeader {...header} sortKey="projectKey" className="w-14">Project</SortHeader>
             <SortHeader {...header} sortKey="epicKey" className="max-w-[220px]">Epic Key / Summary</SortHeader>
-            <th className="w-[1%] min-w-[44px] border-r border-fb-border px-2 py-1.5 text-center" title="Epic có comment (cờ: cam = Giao việc To do, xanh lá = Done) và/hoặc bạn đã ẩn (mắt gạch chéo) — bấm để mở Review Notes">REVIEW</th>
+            <th className="w-[1%] min-w-[44px] border-r border-fb-border px-2 py-1.5 text-center" title="Epic có comment (cờ: cam = Giao việc To do, xanh lá = Done) và/hoặc bạn đã ẩn (mắt gạch chéo) — bấm để mở Review Notes">COMMENT</th>
             <SortHeader {...header} sortKey="domainName">Domain</SortHeader>
             <SortHeader {...header} sortKey="ownerName">PM/SM</SortHeader>
             <SortHeader {...header} sortKey="status" className="w-20">Status</SortHeader>

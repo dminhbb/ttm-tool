@@ -8,6 +8,7 @@ import {
   ClockCountdown, Eye, FileText, FlagCheckered, Gauge, Hash, Info, ShieldCheck, TreeStructure, Warning, WarningCircle, ListNumbers, PaperPlaneRight, SealCheck, Stack, Tag, Trash, UserCircle, UsersThree,
 } from '@phosphor-icons/react';
 import { JiraLinkButton } from '@/components/epic-alerts/JiraLinkButton';
+import { EpicAlertTimeline } from '@/components/epic-alerts/EpicAlertTimeline';
 import { EpicFailExplainGrid, EpicFailVerdictBadges } from '@/components/epic-browser/EpicFailExplain';
 import { EpicIssuesTree } from '@/components/epic-browser/EpicIssuesTree';
 import { TtmCalendarTab } from '@/components/epic-mark/TtmCalendarTab';
@@ -39,9 +40,12 @@ import { useJiraViewIssueUrl } from '@/lib/use-jira-view-issue-url';
  * 2026-11-20 (owner): added the "TTM Calendar" tab (reuses the TTM Calculator phase timeline for this Epic).
  * 2026-11-17 (owner): renamed to "Thông tin Epic", +20% size, added "Epic ngoại lệ" toggle, warning dot on the
  * "Giải trình Fail TTM" tab when the Epic has a missing fail reason. Replaces the "Duyệt Epic" popup everywhere.
+ * 2026-12-10 (REQ-20261210-06, owner): added a last tab "Lịch sử cảnh báo" (the Epic's alert timeline, moved here from
+ * the retired standalone "Epic history" popup) — "Thông tin Epic" is now the single popup for an Epic's detail.
+ * `initialTab` (default 'COMMENT') lets a caller open straight onto that tab, e.g. an alert icon on an Epic with history.
  */
 
-type FrameTabKey = 'BROWSE' | 'CALENDAR' | 'COMMENT' | 'FAIL' | 'SCORING';
+type FrameTabKey = 'BROWSE' | 'CALENDAR' | 'COMMENT' | 'FAIL' | 'SCORING' | 'ALERT';
 
 /** Tab "Duyệt Epic": the issue tree, fetched once from the "Duyệt Epic" API when the tab is first shown. */
 function EpicTreeTab({ epicKey }: { epicKey: string }) {
@@ -506,12 +510,12 @@ function TaskSwitch({ disabled, done, info, onChange }: { disabled: boolean; don
   );
 }
 
-export function EpicMarkModal({ epicKey, onChanged, onClose, viewAsUserId }: { epicKey: string; onChanged?: () => void; onClose: () => void; viewAsUserId?: string }) {
+export function EpicMarkModal({ epicKey, onChanged, onClose, viewAsUserId, initialTab = 'COMMENT' }: { epicKey: string; onChanged?: () => void; onClose: () => void; viewAsUserId?: string; initialTab?: FrameTabKey }) {
   const [payload, setPayload] = React.useState<MarkPayload | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [text, setText] = React.useState('');
   const [saving, setSaving] = React.useState(false);
-  const [tab, setTab] = React.useState<FrameTabKey>('COMMENT');
+  const [tab, setTab] = React.useState<FrameTabKey>(initialTab);
   const [deleting, setDeleting] = React.useState<EpicCommentEntry | null>(null);
   const changedRef = React.useRef(false);
   const viewIssueBaseUrl = useJiraViewIssueUrl();
@@ -707,6 +711,9 @@ export function EpicMarkModal({ epicKey, onChanged, onClose, viewAsUserId }: { e
                   ? <span className="ml-1 inline-flex size-4 items-center justify-center rounded-full bg-status-danger text-white" title="Epic bị đánh giá Thiếu lý do Fail TTM"><Warning className="size-2.5" weight="fill" aria-hidden="true" /></span>
                   : undefined
               } />
+              {/* "Lịch sử cảnh báo" (REQ-20261210-06, owner 10/12/2026): tab cuối — the Epic's alert timeline,
+                  moved here from the retired standalone "Epic history" popup so "Thông tin Epic" is the single detail popup. */}
+              <FrameTab active={tab === 'ALERT'} icon={ClockCountdown} label="Lịch sử cảnh báo" onSelect={() => setTab('ALERT')} />
             </div>
             {tab === 'CALENDAR' ? (
               <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4" role="tabpanel">
@@ -724,6 +731,10 @@ export function EpicMarkModal({ epicKey, onChanged, onClose, viewAsUserId }: { e
               <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4" role="tabpanel">
                 <EpicFailVerdictBadges summary={payload.summary} />
                 <EpicFailExplainGrid summary={payload.summary} />
+              </div>
+            ) : tab === 'ALERT' ? (
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4" role="tabpanel">
+                <EpicAlertTimeline epicKey={epicKey} />
               </div>
             ) : (<>
             {payload.canComment === false ? (

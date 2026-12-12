@@ -43,13 +43,18 @@ describe('cấp 1', () => {
   it('thứ tự cố định theo khai báo, hai mục ghim ở trên', () => {
     assert.deepEqual(menu(treeFor('SUPERADMIN'), 'declared'), [
       ['TTM Dashboard 2', 'Quản trị Epic'],
-      ['Bản tin', 'Time to Market tool', 'Project Management', 'Góc Pet', 'Quản trị hệ thống'],
+      ['Bản tin', 'Time to Market tool', 'Project Management', 'Game Center', 'Quản trị hệ thống'],
     ]);
   });
 
-  it('game tắt thì không còn Góc Pet', () => {
+  it('game tắt thì không còn nhóm Game Center (Góc Pet là con duy nhất của nó)', () => {
     const labels = treeFor('USER', { hiddenFeatureKeys: new Set(['game_pet']) }).map((n) => n.label);
     assert.ok(!labels.includes('Góc Pet'));
+    assert.ok(!labels.includes('Game Center'));
+  });
+
+  it('Góc Pet nằm trong nhóm Game Center', () => {
+    assert.deepEqual(childMenu('USER', 'Game Center'), [[], ['Góc Pet']]);
   });
 
   it('tạm dừng hệ thống chỉ còn Bản tin', () => {
@@ -58,7 +63,7 @@ describe('cấp 1', () => {
 });
 
 describe('cấp 2 và 3: A-Z trong từng nhóm, đúng theo role', () => {
-  const ttmPinned = ['Chuẩn hoá dữ liệu', 'Quản trị Epic', 'TTM Calculator', 'TTM Dashboard 2'];
+  const ttmPinned = ['Quản trị Epic', 'Sửa thông tin khai báo', 'TTM Calculator', 'TTM Dashboard 2'];
 
   it('SUPERADMIN', () => {
     assert.deepEqual(childMenu('SUPERADMIN', 'Time to Market tool'), [ttmPinned, ['Cấu hình module TTM', 'Epic Report']]);

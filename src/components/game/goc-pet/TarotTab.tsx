@@ -8,6 +8,7 @@ import { BUFF_INFO, TAROT_CARDS, tarotCard, type TarotCard } from '@/modules/gam
 import { TAROT_TOPICS, TAROT_WISHES, tarotReading } from '@/modules/game/domain/tarot-readings';
 import type { GameStateResponse, TarotDraw, TarotTopic } from '@/modules/game/contract';
 import { useGame } from '../GameProvider';
+import { NoelPanel } from './NoelPanel';
 import { gpBtnSoft, gpCard } from './styles';
 
 const topicOf = (id: TarotTopic) => TAROT_TOPICS.find((t) => t.id === id) ?? TAROT_TOPICS[0];
@@ -218,6 +219,7 @@ export function TarotTab({ s }: { s: GameStateResponse }) {
   const deckKey = ticket?.grantedOn ?? drawing;
   return (
     <div className="space-y-4">
+      <NoelPanel s={s} />
       <Streak s={s} />
       <section className={gpCard} aria-labelledby="gp-draw">
         <h2 id="gp-draw" className="gp-head text-xl font-bold">Bói Tarot</h2>

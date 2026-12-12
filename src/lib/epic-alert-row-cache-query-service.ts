@@ -443,9 +443,18 @@ export async function queryEpicAlertFilterOptions(scope: AccessScope, viewGrants
 /** TTM Dashboard's full row set — every non-cancelled Epic in the viewer's access scope (the
  * dashboard drops Cancelled everywhere, and filters/aggregates the rest client-side), already
  * slimmed to DashboardEpicRow in SQL so the unused bulk of row_data never leaves the database. */
-export async function queryDashboardEpicRows(scope: AccessScope, options: { includeCancelled?: boolean; needsNormalizationOnly?: boolean } = {}): Promise<DashboardEpicRow[]> {
+export async function queryDashboardEpicRows(
+  scope: AccessScope,
+  options: { includeCancelled?: boolean; needsNormalizationOnly?: boolean; viewGrants?: ViewGrants | null } = {},
+): Promise<DashboardEpicRow[]> {
   const params: unknown[] = [];
-  const accessClause = buildAccessScopeClause(scope, params);
+  // The real data scope first; when the caller opts in with "Quyền xem" grants (TTM Dashboard 2 'Của tôi'
+  // for a viewer with an empty real scope, REQ-20261210-02), widen to real OR view-grant Epics. This is the
+  // same buildListScopeClause shape, applied to the dashboard read. Other callers (Chuẩn hoá dữ liệu, etc.)
+  // pass no grants and keep the real scope only.
+  const accessClause = hasViewGrants(options.viewGrants)
+    ? `(${buildAccessScopeClause(scope, params)} OR ${buildViewGrantClause(options.viewGrants as ViewGrants, params)})`
+    : buildAccessScopeClause(scope, params);
   // "Chuẩn hoá dữ liệu": only the Epics that can be in one of its panels — a "Sai lệch dữ liệu" Epic
   // (has_data_anomaly, either display engine) or one carrying a badge the screen lists without it being
   // a violation. A superset on purpose (badge_codes also holds the shadow scorecard under the legacy

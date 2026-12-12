@@ -28,7 +28,7 @@ function harness(opts: { devTools?: boolean; forced?: boolean } = {}): Harness {
 const beat = { visible: true, active: true };
 
 describe('heartbeat (BR-04..BR-07)', () => {
-  it('credits real elapsed time once, capped at one period, and makes the day valid at 10 minutes', async () => {
+  it('credits real elapsed time once, capped at one period, and makes the day valid once validMinutes is reached', async () => {
     const h = harness();
     let s = await recordHeartbeat(h.deps, '1', beat);
     assert.equal(s.minutesToday, 0, 'first beat earns 30 s');
@@ -77,7 +77,7 @@ describe('egg → hatch → feed → avatar', () => {
     const h = harness();
     await runGameAction(h.deps, '1', { action: 'startEgg' });
     await assert.rejects(runGameAction(h.deps, '1', { action: 'startEgg' }), (e: unknown) => e instanceof GameError && /đang ấp/.test(e.message));
-    await runDevCommand(h.deps, h.clock, MON, '1', { op: 'endDay' }); // Monday closed without 10 minutes
+    await runDevCommand(h.deps, h.clock, MON, '1', { op: 'endDay' }); // Monday closed without the valid minutes
     const mine = await getFeed(h.deps, '1');
     assert.ok(mine.items.some((i) => i.type === 'egg_spoiled' && i.visibility === 'private'));
     const theirs = await getFeed(h.deps, '2');
