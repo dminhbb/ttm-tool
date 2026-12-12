@@ -112,6 +112,8 @@ export function ShoutBox({ role, username }: { role: UserRole; username: string 
   const [nowMs, setNowMs] = React.useState(() => Date.now());
   // Guard so the auto-open-on-mention check runs once per mount (session), not on every poll/open.
   const mentionCheckDone = React.useRef(false);
+  // Id of the tagged message the popup was auto-opened for; consumed (scroll + clear flag) once the list has rendered.
+  const pendingMentionRef = React.useRef<number | null>(null);
   const canModerate = SHOUT_BOX_MODERATOR_ROLES.includes(role);
 
   const close = React.useCallback(() => {
@@ -150,19 +152,37 @@ export function ShoutBox({ role, username }: { role: UserRole; username: string 
     return () => window.clearInterval(id);
   }, [cooldownMs]);
 
-  // Auto-scroll the list to the newest message.
+  // After each render with a new list: when a mention is waiting (set by the auto-open check below), scroll to the
+  // tagged message and clear its flag; otherwise scroll to the newest message. Done here (after React rendered the
+  // list), not right after the fetch, so the tagged row exists in the DOM and the "newest" scroll cannot override it.
   React.useEffect(() => {
     const el = listRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    const target = pendingMentionRef.current;
+    if (open && target !== null && messages.length > 0) {
+      pendingMentionRef.current = null;
+      const row = el.querySelector(`[data-message-id="${target}"]`);
+      if (row) {
+        row.scrollIntoView({ block: 'center' });
+      } else {
+        // The tagged message is older than the newest messages shown: nothing to scroll to, go to the bottom.
+        el.scrollTop = el.scrollHeight;
+      }
+      // Seen (or not reachable): clear the flag so the popup does not open for it again.
+      void fetch(`/api/shout-box/mention?messageId=${target}`, { method: 'DELETE' }).catch(() => undefined);
+      return;
+    }
+    el.scrollTop = el.scrollHeight;
   }, [messages, open]);
 
   React.useEffect(() => {
     if (open) inputRef.current?.focus();
   }, [open]);
 
-  // Auto-open on a mention_flag (REQ-20261211-02): once per mount, ask the server whether the current user has an
-  // unread mention. If so, open the popup (even if it was closed), let the messages load, scroll to the tagged
-  // message, then clear the flag. Runs off the effect body to satisfy the no-setState-in-effect rule.
+  // Auto-open on a mention_flag (REQ-20261211-02, REQ-20261212-01): once per mount, ask the server for the newest unread
+  // mention of the current user (each user has at most one flag). If there is one, remember it and open the popup (even
+  // if it was closed); opening loads the messages, and the effect above then scrolls to the tagged message and clears
+  // the flag. Runs off the effect body to satisfy the no-setState-in-effect rule.
   React.useEffect(() => {
     if (mentionCheckDone.current) return;
     mentionCheckDone.current = true;
@@ -173,17 +193,13 @@ export function ShoutBox({ role, username }: { role: UserRole; username: string 
         const data = (await response.json().catch(() => ({}))) as { messageId?: number | null };
         const messageId = typeof data.messageId === 'number' ? data.messageId : null;
         if (messageId === null) return;
+        pendingMentionRef.current = messageId;
         setOpen(true);
-        await load();
-        // Scroll to the tagged message (it may not be in the first 50; if absent, just leave the box open).
-        const el = listRef.current?.querySelector(`[data-message-id="${messageId}"]`);
-        if (el) el.scrollIntoView({ block: 'center' });
-        await fetch(`/api/shout-box/mention?messageId=${messageId}`, { method: 'DELETE' }).catch(() => undefined);
       } catch {
         /* a failed mention check must not break the chat */
       }
     })();
-  }, [load]);
+  }, []);
 
   const canSend = !sending && cooldownMs === 0 && isValidShoutBoxContent(sanitizeShoutBoxContent(value));
   // True while the anti-spam cooldown still blocks sending. The Send button then reads "WAIT" over a fill that

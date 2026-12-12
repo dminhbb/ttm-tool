@@ -31,9 +31,16 @@ the two folders. The GitHub repository may be public, so it must never carry the
   FreeFileSync mirror in both directions (so the company copy is neither overwritten nor deleted): `.gitlab-ci.yml`
   (internal registry / OpenShift / UAT addresses — edit it only in `ttm-tool-mb`) and `/_package/` (release-package
   manifest). Do not re-create or commit them on the GitHub side.
+  Also company-only (owner 2026-12-12, after `cicd/.env.uat` with the UAT database host/user/password and the OCP/Jenkins
+  files were found on the PUBLIC GitHub repo): **`/cicd/`** (Jenkinsfile, Dockerfile, `.env.uat`, Helm values),
+  **`/openshift/`** (manifests + README) and **`/scripts/output/`** (one-off exports of real Epic data). They are in
+  `.gitignore` and in `.git/info/exclude` of the personal clone (the latter survives a mirror that overwrites
+  `.gitignore`); add `cicd/**`, `openshift/**`, `scripts/output/**` to the FreeFileSync exclusion filter too. Never
+  `git add -f` them, never remove those ignore lines, and never commit a file holding a real host / password / token.
 - **No real data in the repo:** no unmasked Jira export, database dump or Smart export (`*.sql` with users' password
-  hashes) — use `scripts/mask-jira-csv.js` and keep only masked / synthetic samples (`scripts/export.masked.csv`,
-  `public/brd/py_jira_api_sample.csv`).
+  hashes), no Excel/CSV export of real Epics — use `scripts/mask-jira-csv.js` and keep only masked / synthetic samples
+  (`scripts/export.masked.csv`, `public/brd/py_jira_api_sample.csv`). One-off export scripts write to `scripts/output/`
+  (git-ignored).
 - Secrets stay out of the tree on both sides (`.env*`, `tools/mcp-dev-proxy/.proxy-token`, `.npmrc`).
 
 # Check version trước khi code — tránh xung đột / mất code

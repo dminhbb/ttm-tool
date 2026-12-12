@@ -32,15 +32,25 @@ function toMessage(row: ShoutBoxRow): ShoutBoxMessage {
   };
 }
 
-/** Newest non-deleted messages, newest last (oldest first, so the newest message sits at the bottom of the feed). */
+/**
+ * The newest `limit` non-deleted messages, returned oldest → newest (so the newest message sits at the bottom of the
+ * feed). The inner query takes the NEWEST rows (DESC + LIMIT), the outer one only re-orders them: a plain
+ * `ORDER BY created_at ASC LIMIT n` would return the OLDEST n and freeze the feed once the table passes n rows.
+ * The sort columns are table-qualified because the select list aliases `id` / `created_at` as text, and a bare
+ * ORDER BY name would then sort by the text alias instead of the real column.
+ */
 export async function listShoutBoxMessages(limit = SHOUT_BOX_LIST_LIMIT): Promise<ShoutBoxMessage[]> {
   const result = await pool.query<ShoutBoxRow>(
-    `SELECT id::text AS id, user_name, username, content, mentions, recalled_at::text AS recalled_at,
-            created_at::text AS created_at
-       FROM shout_box_messages
-      WHERE is_deleted = false
-      ORDER BY created_at ASC, id ASC
-      LIMIT $1`,
+    `SELECT id, user_name, username, content, mentions, recalled_at, created_at
+       FROM (
+         SELECT id::text AS id, user_name, username, content, mentions, recalled_at::text AS recalled_at,
+                created_at::text AS created_at, created_at AS sort_at, id AS sort_id
+           FROM shout_box_messages
+          WHERE is_deleted = false
+          ORDER BY shout_box_messages.created_at DESC, shout_box_messages.id DESC
+          LIMIT $1
+       ) newest
+      ORDER BY sort_at ASC, sort_id ASC`,
     [limit],
   );
   return result.rows.map(toMessage);
@@ -82,19 +92,30 @@ export async function recallShoutBoxMessage(id: number, actorUserId: number): Pr
 }
 
 /**
- * Record a mention flag for every tagged username that is an active user: one row per (user_id, message_id),
- * the "newest message that tagged this user and that they have not seen yet". Only flagged usernames that exist
- * get a row (ON CONFLICT DO NOTHING keeps each user to their latest unread mention). Called after insert, with the
- * new message id.
+ * Flag the newest mention for every tagged username that is an active user. Each user keeps AT MOST ONE flag — the
+ * newest message that tagged them and that they have not seen yet: in one statement the user's older flags are removed
+ * and the flag of `messageId` is inserted. A user who already holds a flag of a NEWER message (two messages saved
+ * concurrently, the older one finishing last) keeps it — the older message never replaces a newer flag. Called after
+ * insert, with the new message id.
  */
 export async function setMentionFlags(mentions: string[], messageId: number): Promise<void> {
   if (mentions.length === 0) return;
   await pool.query(
-    `INSERT INTO shout_box_mention_flags (user_id, message_id)
-     SELECT u.id, $1
-       FROM users u
-      WHERE u.is_active = TRUE
-        AND SPLIT_PART(LOWER(u.email), '@', 1) = ANY($2)
+    `WITH targets AS (
+       SELECT u.id
+         FROM users u
+        WHERE u.is_active = TRUE
+          AND SPLIT_PART(LOWER(u.email), '@', 1) = ANY($2)
+     ), cleared AS (
+       DELETE FROM shout_box_mention_flags
+        WHERE user_id IN (SELECT id FROM targets) AND message_id < $1
+     )
+     INSERT INTO shout_box_mention_flags (user_id, message_id)
+     SELECT t.id, $1
+       FROM targets t
+      WHERE NOT EXISTS (
+        SELECT 1 FROM shout_box_mention_flags f WHERE f.user_id = t.id AND f.message_id > $1
+      )
      ON CONFLICT (user_id, message_id) DO NOTHING`,
     [messageId, mentions],
   );
@@ -107,7 +128,7 @@ export async function listPendingMentionFlagForUser(userId: number): Promise<num
        FROM shout_box_mention_flags mf
        JOIN shout_box_messages m ON m.id = mf.message_id AND m.is_deleted = false
       WHERE mf.user_id = $1
-      ORDER BY mf.created_at DESC, mf.message_id DESC
+      ORDER BY mf.message_id DESC
       LIMIT 1`,
     [userId],
   );
@@ -115,10 +136,13 @@ export async function listPendingMentionFlagForUser(userId: number): Promise<num
   return row ? Number(row.message_id) : null;
 }
 
-/** Clear a user's mention flag (called after they saw + scrolled to the tagged message). */
+/**
+ * Clear a user's mention flag once they have seen the tagged message. Removes the flag of `messageId` AND any older
+ * flag of the same user (rows left by the earlier one-flag-per-message behaviour), so nothing re-opens the popup later.
+ */
 export async function clearMentionFlag(userId: number, messageId: number): Promise<void> {
   await pool.query(
-    'DELETE FROM shout_box_mention_flags WHERE user_id = $1 AND message_id = $2',
+    'DELETE FROM shout_box_mention_flags WHERE user_id = $1 AND message_id <= $2',
     [userId, messageId],
   );
 }

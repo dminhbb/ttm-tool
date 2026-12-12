@@ -28,6 +28,12 @@
 /.gitlab-ci.yml
 # By-product of unpacking a tools/packaging zip into the source folder (manifest of a release package).
 /_package/
+# Company-only deployment config and real-data exports (owner 2026-12-12). The repo on GitHub is PUBLIC: these hold
+# internal hosts / registries, the UAT database credentials (cicd/.env.uat) and real Jira Epic data. They live only in
+# ttm-tool-mb / internal GitLab. Also exclude them in FreeFileSync (both directions): cicd/**, openshift/**, scripts/output/**.
+/cicd/
+/openshift/
+/scripts/output/
 
 # misc
 .DS_Store
@@ -43,14 +49,8 @@ yarn-error.log*
 .env*
 !.env.example
 
-# UAT config is intentionally committed for the CICD deployment.
-!cicd/.env.uat
-
 # Credential Nexus nội bộ (registry npm của MB) — Dockerfile/CI tự sinh file này lúc build.
 .npmrc
-
-# Secret thật của OCP (mật khẩu CSDL, IMPORT_API_TOKEN). Chỉ commit file .example.
-/openshift/secret.yaml
 
 # local databases and runtime files
 *.sqlite
